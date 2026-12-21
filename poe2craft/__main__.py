@@ -117,6 +117,7 @@ def main():
         command.add_argument("--source", choices=sources, default="ggg")
         command.add_argument("--refresh", action="store_true", help="Fetch GGG data if uncached")
     load = commands.add_parser("import-reference", help="Load local PoE-Craft JSON files")
+    load.add_argument("--bow-profile", choices=["reference", "1.0"], default="reference")
     load.add_argument("folder", type=Path, help="Path to scraper/out")
     info = commands.add_parser("info", help="Show snapshot provenance and counts")
     info.add_argument("--snapshot", type=int)
@@ -159,8 +160,11 @@ def main():
     currency.add_argument("file", type=Path)
     currency.add_argument("--action", required=True, choices=TRACKABLE)
     currency.add_argument("--side", choices=["prefix", "suffix"], help="Directional omen")
-    commands.add_parser("desktop", help="Open the local bow workbench")
+    desktop = commands.add_parser("desktop", help="Open the local bow workbench")
+    for command in (desktop, bows, materials, currency):
+        command.add_argument("--snapshot", type=int)
     advisor = commands.add_parser("advise", help="Compare bow crafting plans")
+    advisor.add_argument("--snapshot", type=int)
     advisor.add_argument("file", type=Path)
     advisor.add_argument("config", type=Path)
     advisor.add_argument("--start", action="store_true", help="Save a local session")
@@ -192,20 +196,20 @@ def main():
     try:
         with open_catalog(args.db) as db:
             if args.command == "bows":
-                print(json.dumps(list(overview(db, snapshot_info(db)["id"], args.ilvl)), indent=2))
+                print(json.dumps(list(overview(db, snapshot_info(db, args.snapshot)["id"], args.ilvl)), indent=2))
                 return
             if args.command == "effects":
-                print(json.dumps(effects(db, snapshot_info(db)["id"],
+                print(json.dumps(effects(db, snapshot_info(db, args.snapshot)["id"],
                                          args.file.read_text(encoding="utf-8-sig")), indent=2))
                 return
             if args.command == "currency":
-                print(json.dumps(preview(db, snapshot_info(db)["id"],
+                print(json.dumps(preview(db, snapshot_info(db, args.snapshot)["id"],
                                          args.file.read_text(encoding="utf-8-sig"),
                                          args.action, args.side), indent=2))
                 return
             if args.command == "desktop":
                 from .desktop import launch
-                launch(db)
+                launch(db, args.snapshot)
                 return
             if args.command == "spend":
                 print(json.dumps(record_material(db, args.session, args.name, args.quantity,
@@ -219,7 +223,7 @@ def main():
                 print(advisor_summary(result))
                 return
             if args.command == "advise":
-                snapshot = snapshot_info(db)["id"]
+                snapshot = snapshot_info(db, args.snapshot)["id"]
                 text = args.file.read_text(encoding="utf-8-sig")
                 config = json.loads(args.config.read_text(encoding="utf-8-sig"))
                 if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost", "grade"}:
@@ -263,7 +267,7 @@ def main():
                     print(json.dumps(history, indent=2))
                     return
             if args.command == "import-reference":
-                snapshot = import_reference(db, args.folder)
+                snapshot = import_reference(db, args.folder, bow_profile=args.bow_profile)
             else:
                 snapshot = args.snapshot
             result = snapshot_info(db, snapshot)

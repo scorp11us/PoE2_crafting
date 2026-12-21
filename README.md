@@ -21,6 +21,8 @@ By default the database is `poe2.sqlite3` in the working directory. Supply `--db
 
 ## Bow crafting advisor
 
+The optional [1.0 bow comparison profile](docs/alternative-sources.md) checks RePoE and Craft of Exile data and includes 144 ordinary tiers. Use `--bow-profile 1.0` on import and `--snapshot ID` to choose a saved catalog in desktop or advise. All weights remain estimates.
+
 **Reimport after updating** to create a v3 snapshot. Include the optional extras.json beside bases.json and mods.json for bow essence and alloy effects. Existing sessions keep their original snapshot. The [bow and currency audit](docs/bow-audit.md) explains the 36 variants, supported operations and data conflicts.
 
 After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or compare the synthetic example offline.

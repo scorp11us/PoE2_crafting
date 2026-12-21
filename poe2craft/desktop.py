@@ -14,9 +14,9 @@ from .sessions import record_material, resume, confirm_last, history, ledger, ob
 
 
 class Workbench:
-    def __init__(self, root, db):
+    def __init__(self, root, db, snapshot=None):
         self.root, self.db = root, db
-        self.snapshot = snapshot_info(db)["id"]
+        self.snapshot = snapshot_info(db, snapshot)["id"]
         self.session = None
         self.last = None
         root.title("PoE2    /    Bow workshop")
@@ -143,7 +143,7 @@ class Workbench:
         session = int(self.sessions.get())
         text, config, report = resume(self.db, session)
         if report["item"]["snapshot_id"] != self.snapshot:
-            raise ValueError("This session uses another catalog. Continue with the observe command.")
+            raise ValueError("This session uses another catalog. Open desktop with --snapshot for that session.")
         self.watch.set(False)
         self.session = session
         self.last = text
@@ -334,7 +334,7 @@ class Workbench:
         self.root.after(850, self.poll)
 
 
-def launch(db):
+def launch(db, snapshot=None):
     root = tk.Tk()
-    Workbench(root, db)
+    Workbench(root, db, snapshot)
     root.mainloop()

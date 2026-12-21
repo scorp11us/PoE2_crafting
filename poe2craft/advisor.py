@@ -5,6 +5,7 @@ from fractions import Fraction
 
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
+from .bow_profile import PROFILE
 from .bows import DISPUTED
 from .currency import FLOORS, ROLLS, TRACKABLE
 from .costs import _amount, _budget_probability
@@ -198,6 +199,8 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     for i, goal in enumerate(goals):
         goal["met"] = bool(present & (1 << i))
     result = dict(item=item, goals=goals, minimum_ilvl=minimum, verification="unverified", strategies=[])
+    source = db.execute("SELECT source FROM snapshots WHERE id=?", (snapshot,)).fetchone()[0]
+    result["bow_profile"] = "1.0" if PROFILE in source else "reference"
     result["warnings"] = []
     if item["base"] in DISPUTED:
         result["warnings"].append("Conflicting base stats across exports. Check the displayed weapon.")
@@ -260,6 +263,7 @@ def summary(report):
     item = report["item"]
     lines = [f"{item['base']}  /  {item['rarity'].title()}  /  iLvl {item['item_level']}",
              "Unverified catalog and draw model. Estimates only."]
+    lines.append(f"Bow profile {report['bow_profile']}  /  snapshot {item['snapshot_id']}")
     lines.extend(report["warnings"])
     for entry in item["explicit"]:
         m = entry["matches"][0]

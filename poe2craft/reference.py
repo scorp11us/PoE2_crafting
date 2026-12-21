@@ -6,6 +6,7 @@ import sqlite3
 from hashlib import sha256
 from pathlib import Path
 
+from .bow_profile import adjust_bows, profile_source
 from .bows import REFERENCE_HASH, supplements
 
 SOURCE = "YacineBedd/PoE-Craft/scraper/out"
@@ -84,15 +85,19 @@ def _insert_modifier(db, snapshot, mod):
                        (snapshot, key, rank, _text(cls), _weight(weight)))
 
 
-def import_reference(db: sqlite3.Connection, folder: Path) -> int:
+def import_reference(db: sqlite3.Connection, folder: Path, *, bow_profile="reference") -> int:
     """Import bases and normal modifiers atomically from scraper/out, offline."""
     bases = (folder / "bases.json").read_bytes()
     mods = (folder / "mods.json").read_bytes()
     path = folder / "extras.json"
     extras = path.read_bytes() if path.is_file() else None
     source = SOURCE if extras is None else SOURCE + "#extras-sha256=" + sha256(extras).hexdigest()
-    identity = (source, sha256(bases).hexdigest(), sha256(mods).hexdigest(),
-                IMPORTER_VERSION)
+    bases_hash, mods_hash = sha256(bases).hexdigest(), sha256(mods).hexdigest()
+    if bow_profile == "1.0":
+        source = profile_source(source, bases_hash, mods_hash)
+    elif bow_profile != "reference":
+        raise ValueError("Unknown bow profile")
+    identity = (source, bases_hash, mods_hash, IMPORTER_VERSION)
     if db.in_transaction:
         raise ValueError("Import requires a connection without pending changes")
     with db:
@@ -126,7 +131,10 @@ def import_reference(db: sqlite3.Connection, folder: Path) -> int:
                             _text(effect["text"]), _ranges(effect["v"]), _number(effect["modLevel"])
                         ))
             context = "mods.json / normal"
-            for index, mod in enumerate(_rows(json.loads(mods)["normal"])):
+            records = _rows(json.loads(mods)["normal"])
+            if bow_profile == "1.0":
+                records = adjust_bows(records)
+            for index, mod in enumerate(records):
                 context = f"mods.json / normal[{index}]"
                 _insert_modifier(db, snapshot, mod)
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError,

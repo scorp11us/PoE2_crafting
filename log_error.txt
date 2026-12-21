@@ -101,3 +101,13 @@ Przykład czterech modów dawał niejednoznaczny tier obrażeń fizycznych.
 Działania — porównano wszystkie oryginalne ID i dokładnie trzy dodatkowe.
 Dodano jawny nagłówek tieru w przykładzie testowym.
 Weryfikacja — testy porównania baz i podglądu walut przeszły.
+
+2026-12-21 | DATA-012 | CZĘŚCIOWO ROZWIĄZANE | Brak czterech tierów łuków
+RePoE 6e752dd i eksport Craft of Exile 1.0.0.1 mają 144 wspólne zwykłe
+tiery łuków. Starszy eksport ma 140. Zmieniono też sposób liczenia krytyków
+oraz numerację tierów obrażeń od błyskawic i promienia światła.
+Działania — dodano oddzielny profil porównawczy i audyt źródeł.
+Testy — zgodność 144 rekordów w porównywanych polach. Szczegóły w
+docs/alternative-sources.md. Wagi nadal nie mają niezależnego pomiaru.
+Dalej — sprawdzić informacje GGG i PoE2DB po odzyskaniu dostępu.
+Proxy odrzuciło połączenia do tych stron, wiki, Craft of Exile i Scout.
