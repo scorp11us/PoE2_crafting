@@ -1,0 +1,11 @@
+{
+  "goals": [
+    {"mod": "LocalPhysicalDamagePercent", "tier": 2},
+    {"mod": "PhysicalDamage", "tier": 2},
+    {"mod": "IncreaseSocketedGemLevel", "tier": 1},
+    {"mod": "AdditionalArrows", "tier": 2, "priority": "preferred"}
+  ],
+  "budget": 100,
+  "base_cost": 2,
+  "rates": {"transmute": "0.05", "augment": "0.1", "regal": "0.5"}
+}

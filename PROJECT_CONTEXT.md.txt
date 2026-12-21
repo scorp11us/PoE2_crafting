@@ -268,3 +268,11 @@ Audyt zakończono, a użytkownik zlecił implementację. Działa lokalny silnik 
 PoE2 Scout służy do sporadycznego pobierania kursów na żądanie. Nie uruchamiaj automatycznego odświeżania w tle. Dostęp do GGG pozostaje nieskonfigurowany. Do zwykłych testów nie trzeba pobierać cen.
 
 W świeżej kopii z GitHub użyj Pythona 3.11+ i polecenia python -m unittest discover -v. Testy syntetyczne działają bez pobierania dodatkowych danych. Katalog reference i lokalna baza SQLite nie wchodzą do repozytorium. Cztery testy integracyjne wymagają eksportu PoE-Craft wskazanego przez POE_CRAFT_OUT.
+
+### 14. Priorytet użytkownika i pierwsza wersja doradcy łuków
+
+Najpierw rozwijamy crafting zwykłych łuków Bows. Kusze są osobną klasą.
+Unikaty są poza zakresem. Kolejne klasy dodamy później. Wycena na samym końcu.
+Problemy i ich rozwiązania zapisuj w log_error.txt. Zmiany testuj i zapisuj w GitHub.
+Pierwsze okno Tk uruchamia python -m poe2craft desktop po imporcie katalogu.
+Szczegóły modelu i sesji opisuje docs/bow-advisor.md. Tauri pozostaje celem.

@@ -1,0 +1,297 @@
+"""Plan ordinary add-one crafts by propagating probability across equivalent states."""
+
+from collections import Counter, defaultdict
+from fractions import Fraction
+
+from .analysis import ACTIONS, prepare_item, slots
+from .catalog import normal_pool
+from .costs import _amount, _budget_probability
+
+SUPPORTED_CLASSES = {"Bows"}
+
+
+def _goals(rows, goals):
+    if not isinstance(goals, list) or not 1 <= len(goals) <= 8:
+        raise ValueError("Choose one to eight goals")
+    resolved = []
+    used = set()
+    for goal in goals:
+        if not isinstance(goal, dict) or set(goal) - {"mod", "tier", "priority", "alternatives"}:
+            raise ValueError("Invalid goal fields")
+        priority = goal.get("priority", "required")
+        tier = goal.get("tier")
+        if priority not in ("required", "preferred", "optional"):
+            raise ValueError("Invalid priority")
+        if tier is not None and (type(tier) is not int or tier < 1):
+            raise ValueError("Choose a positive worst acceptable tier")
+        alternatives = goal.get("alternatives", [])
+        if not isinstance(alternatives, list):
+            raise ValueError("Expected a list of alternatives")
+        ids = set()
+        for key in [goal.get("mod"), *alternatives]:
+            if not isinstance(key, str) or not key.strip():
+                raise ValueError("Provide a modifier ID or group")
+            matches = {r["mod_id"] for r in rows if r["mod_id"] == key}
+            if not matches:
+                matches = {r["mod_id"] for r in rows if r["group_id"] == key}
+            if len(matches) != 1:
+                raise ValueError(f"Unknown or ambiguous modifier on this base: {key}")
+            ids.update(matches)
+        if used & ids:
+            raise ValueError("Goals cannot share modifiers")
+        used.update(ids)
+        eligible = [r for r in rows if r["mod_id"] in ids and
+                    (tier is None or r["tier"] <= tier)]
+        if not eligible:
+            raise ValueError("No matching tier on this base")
+        resolved.append(dict(goal, priority=priority, ids=sorted(ids),
+                             label=" or ".join(sorted({r["name"] for r in eligible})),
+                             minimum_ilvl=min(r["min_item_level"] for r in eligible)))
+    if not any(g["priority"] == "required" for g in resolved):
+        raise ValueError("Choose at least one required goal")
+    return resolved
+
+
+def _fits(options, free, blocked):
+    if not options:
+        return True
+    for side, families in options[0]:
+        if free[side] and families.isdisjoint(blocked):
+            if _fits(options[1:], {**free, side: free[side] - 1}, blocked | families):
+                return True
+    return False
+
+
+def _paths(rarity, free):
+    for action, (_, source, target) in ACTIONS.items():
+        if rarity != source or free[target] <= 0:
+            continue
+        yield [action]
+        for tail in _paths(target, {k: v - 1 for k, v in free.items()}):
+            yield [action, *tail]
+
+
+def _evaluate(plan, pool, limits, required, present, prices, base, budget, goals):
+    # States share the same future when slot counts, excluded families and goals agree.
+    targets = [key for key in pool if key[2] & required]
+    states = {(0, frozenset(), present): 1.0}
+    successes, misses = [], defaultdict(float)
+    total_cost = base
+    mean_steps = 0
+    bonus = [0.0] * len(goals)
+    next_odds = [0.0] * len(goals)
+    priced = all(a in prices for a in plan)
+    steps = []
+    for i, action in enumerate(plan):
+        after = defaultdict(float)
+        free = limits[ACTIONS[action][2]]
+        reached = hits = failed = 0.0
+        for (prefixes, blocked, mask), mass in states.items():
+            available = (free[0] > prefixes, free[1] > i - prefixes)
+            candidates = [(side, families, bit, weight)
+                          for (side, families, bit), weight in pool.items()
+                          if available[side] and blocked.isdisjoint(families)]
+            if not candidates:
+                misses[total_cost] += mass
+                continue
+            if any(w is None for *_, w in candidates):
+                raise ValueError("Unknown weights in the reachable pool")
+            denominator = sum(w for *_, w in candidates)
+            reached += mass
+            for side, families, bit, weight in candidates:
+                chance = mass * weight / denominator
+                if not i and bit:
+                    next_odds[bit.bit_length() - 1] += chance
+                updated = mask | bit
+                if updated & required == required:
+                    hits += chance
+                    for j in range(len(goals)):
+                        if updated & (1 << j):
+                            bonus[j] += chance
+                    continue
+                count = prefixes + (side == 0)
+                excluded = blocked | families
+                remaining = (limits["rare"][0] - count, limits["rare"][1] - (i + 1 - count))
+                missing = required & ~updated
+                if missing.bit_count() <= len(plan) - i - 1:
+                    possible = 0
+                    for s, fam, flag in targets:
+                        if remaining[s] and excluded.isdisjoint(fam):
+                            possible |= flag
+                    if possible & missing == missing:
+                        after[count, excluded, updated] += chance
+                        continue
+                failed += chance
+        if not reached:
+            return None
+        total_cost += prices.get(action, 0)
+        if failed:
+            misses[total_cost] += failed
+        mean_steps += reached
+        if hits:
+            successes.append((total_cost, hits))
+        steps.append(dict(action=action, reach=reached, first_success=hits))
+        states = after
+    failures = list(misses.items())
+    total = sum(w for _, w in successes)
+    if total > 1:
+        successes = [(c, w / total) for c, w in successes]
+    p = min(1.0, total)
+    result = dict(plan=plan, steps=steps, probability=p, next_goal_odds=next_odds,
+                  joint_success=bonus, mean_steps=mean_steps,
+                  steps_to_success=mean_steps / p if p else None,
+                  expected_cost=None, budget_chance=None)
+    if priced and p:
+        mean = sum(float(cost) * w for cost, w in successes + failures)
+        result["expected_cost"] = mean / p
+        if budget is not None:
+            result["budget_chance"] = _budget_probability(successes, failures, budget)
+    return result
+
+
+def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None):
+    item, rows = prepare_item(db, snapshot, text)
+    if item["class_id"] not in SUPPORTED_CLASSES or "unique" in item["base_id"].lower() or item["rarity"] == "unique":
+        raise ValueError("Choose a non-unique bow")
+    if item["issues"]:
+        raise ValueError(" / ".join(item["issues"]))
+    if rates is None:
+        rates = {}
+    if not isinstance(rates, dict) or set(rates) - ACTIONS.keys():
+        raise ValueError("Use action names for rates")
+    prices = {k: _amount(v) for k, v in rates.items()}
+    prices.setdefault("exalt", Fraction(1))
+    if prices["exalt"] != 1 or not all(prices.values()):
+        raise ValueError("Use positive rates in Exalted Orbs, exalt equals 1")
+    base = _amount(base_cost)
+    funds = None if budget is None else _amount(budget)
+    catalog = normal_pool(db, snapshot, item["base_id"], 2**63 - 1)
+    goals = _goals(catalog, goals)
+    required = sum(1 << i for i, g in enumerate(goals) if g["priority"] == "required")
+
+    def flag(row):
+        for i, g in enumerate(goals):
+            if row["mod_id"] in g["ids"] and row["tier"] <= (g.get("tier") or 2**63):
+                return 1 << i
+        return 0
+
+    # Find the first item level allowing the entire combination on a blank bow.
+    capacity = slots("rare", item["slot_adjustments"], Counter())
+    options = {1 << i: set() for i, g in enumerate(goals) if g["priority"] == "required"}
+    minimum = None
+    for row in sorted(catalog, key=lambda r: r["min_item_level"]):
+        bit = flag(row)
+        if bit in options:
+            options[bit].add((row["affix"], frozenset(row["families"])))
+            if _fits(list(options.values()), capacity, frozenset()):
+                minimum = row["min_item_level"]
+                break
+
+    present = 0
+    for entry in item["explicit"]:
+        present |= flag(entry["matches"][0])
+    for i, goal in enumerate(goals):
+        goal["met"] = bool(present & (1 << i))
+    result = dict(item=item, goals=goals, minimum_ilvl=minimum, verification="unverified", strategies=[])
+    if present & required == required:
+        return dict(result, status="complete")
+    limits = {r: tuple(slots(r, item["slot_adjustments"], item["matched_counts"]).values())
+              for r in ("magic", "rare")}
+    pool = {}
+    choices = defaultdict(set)
+    for row in rows:
+        bit = flag(row)
+        side = int(row["affix"] == "suffix")
+        families = frozenset(row["families"])
+        key = side, families, bit
+        weight = row["weight"]
+        pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
+        choices[bit].add((side, families))
+    needed = [choices[1 << i] for i, g in enumerate(goals)
+              if not g["met"] and g["priority"] == "required"]
+    if not _fits(needed, dict(enumerate(limits["rare"])), frozenset()):
+        return dict(result, status="blocked")
+    for plan in _paths(item["rarity"], {r: sum(v) for r, v in limits.items()}):
+        if len(plan) < len(needed):
+            continue
+        strategy = _evaluate(plan, pool, limits, required, present, prices, base, funds, goals)
+        if strategy and strategy["probability"]:
+            result["strategies"].append(strategy)
+    strategies = result["strategies"]
+    if not strategies:
+        return dict(result, status="blocked")
+
+    def rank(strategy):
+        def score(priority):
+            return sum(p for p, goal in zip(strategy["joint_success"], goals)
+                       if goal["priority"] == priority)
+        return (-strategy["probability"], -score("preferred"), -score("optional"),
+                strategy["steps_to_success"])
+
+    strategies.sort(key=rank)
+    if funds is not None:
+        affordable = [s for s in strategies if all(a in prices for a in s["plan"])
+                      and base + sum(prices[a] for a in s["plan"]) <= funds]
+        result["affordable"] = affordable[0]["plan"] if affordable else None
+    for label, field in (("fastest", "steps_to_success"), ("cheapest", "expected_cost")):
+        if all(s[field] is not None for s in strategies):
+            result[label] = min(strategies, key=lambda s: s[field])["plan"]
+    if all(s["budget_chance"] for s in strategies):
+        result["best_budget"] = max(strategies, key=lambda s: s["budget_chance"]["lower"])["plan"]
+    return dict(result, status="ready")
+
+
+def summary(report):
+    item = report["item"]
+    lines = [f"{item['base']}  /  {item['rarity'].title()}  /  iLvl {item['item_level']}",
+             "Unverified catalog and draw model. Estimates only."]
+    for entry in item["explicit"]:
+        m = entry["matches"][0]
+        lines.append(f"{m['affix'].title()} T{m['tier']}  " + entry["input"]["text"].replace("\n", " / "))
+    if report["minimum_ilvl"] is None:
+        lines.append("Required goals conflict even on a fresh base.")
+    else:
+        lines.append(f"Minimum iLvl for required modifiers on a fresh base: {report['minimum_ilvl']}")
+    if "ledger" in report:
+        ledger = report["ledger"]
+        lines.append(f"Known spend including base: {ledger['known_exalt']:g} Ex   "
+                     f"Unpriced or unconfirmed steps: {ledger['pending']}")
+        if ledger["remaining"] is not None:
+            lines.append(f"Remaining budget: {ledger['remaining']:g} Ex")
+        lines.append("Repeat costs omitted after a change. Replacement price unknown.")
+    lines.append("Goals")
+    for g in report["goals"]:
+        mark = "Met" if g["met"] else "Open"
+        tier = f"T{g['tier']} or better" if g.get("tier") else "any tier"
+        lines.append(f"{mark}   {g['label']}   {tier}   {g['priority']}   iLvl ≥ {g['minimum_ilvl']}")
+    if report["status"] != "ready":
+        lines.append("Required goals met. Stop." if report["status"] == "complete" else
+                     "Stop. No add-only route. Check item level, occupied slots and families.")
+        return "\n".join(lines)
+    best = report["strategies"][0]
+    if "affordable" in report:
+        if not report["affordable"]:
+            lines.append("Pause. No complete priced route fits the remaining budget.")
+            lines.append("The following routes ignore the budget limit.")
+        else:
+            best = next(s for s in report["strategies"] if s["plan"] == report["affordable"])
+            lines.append("Within remaining budget   " + " → ".join(best["plan"]))
+    if report.get("affordable", True):
+        lines.append("Next for single-attempt success  •  " + ACTIONS[best["plan"][0]][0])
+    for g, p in zip(report["goals"], best["next_goal_odds"]):
+        if not g["met"]:
+            lines.append(f"Next roll   {p:.5%}   {g['label']}")
+    for key, label in (("fastest", "Fewest expected rolls"), ("cheapest", "Lowest expected cost"),
+                       ("best_budget", "Best budget lower bound")):
+        if key in report:
+            lines.append(label + "   " + " → ".join(report[key]))
+    lines.append("Routes   /   success per attempt   /   expected totals with restarts")
+    for s in report["strategies"]:
+        line = " → ".join(s["plan"]) + f"   {s['probability']:.6%}   {s['steps_to_success']:.1f} rolls"
+        if s["expected_cost"] is not None:
+            line += f"   {s['expected_cost']:.2f} Ex"
+        if s["budget_chance"]:
+            b = s["budget_chance"]
+            line += f"   budget {b['lower']:.3%}–{b['upper']:.3%}"
+        lines.append(line)
+    return "\n".join(lines)

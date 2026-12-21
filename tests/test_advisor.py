@@ -1,0 +1,159 @@
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+from poe2craft.advisor import advise, summary
+from poe2craft.database import open_catalog
+from poe2craft.reference import import_reference
+from poe2craft.sessions import start, observe, history, confirm_last, resume
+from tests.test_items import mod
+
+
+def bow(rarity="Normal", stats="", level=82):
+    return f"Item Class: Bows\nRarity: {rarity}\nTest Bow\n--------\nItem Level: {level}\n--------\n{stats}"
+
+
+class BowTests(unittest.TestCase):
+    def setUp(self):
+        self.db = self.enterContext(open_catalog(":memory:"))
+        mods = [mod("Damage", "prefix", "Damage {0}", [[5, 10]], level=75),
+                mod("Speed", "suffix", "Speed", []),
+                mod("Cold", "prefix", "Cold", [])]
+        mods[0]["tiers"].append(dict(t=2, name="Low", ilvl=1, v=[[1, 4]], weight=10))
+        for m in mods:
+            m["itemClasses"] = ["Bows"]
+        bases = {"Bows": {"classTags": [], "itemClass": "Bow",
+                          "bases": [{"name": "Test Bow", "metadata": "test"}]}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "bases.json").write_text(json.dumps(bases))
+            (Path(d) / "mods.json").write_text(json.dumps({"normal": mods}))
+            self.snapshot = import_reference(self.db, Path(d))
+        self.config = dict(goals=[dict(mod="Damage", tier=1), dict(mod="Speed")],
+                           rates=dict(transmute=1, augment=1, regal=2), budget=2)
+
+    def plan(self, text, **kwargs):
+        return advise(self.db, self.snapshot, text, **{**self.config, **kwargs})
+
+    def test_exact_two_goals(self):
+        report = self.plan(bow())
+        routes = {tuple(s["plan"]): s for s in report["strategies"]}
+        # Damage then guaranteed Speed, or Speed then one of three prefixes.
+        route = routes["transmute", "augment"]
+        self.assertAlmostEqual(route["probability"], 1/4 + 1/12)
+        self.assertEqual(route["next_goal_odds"], [.25, .25])
+        self.assertAlmostEqual(route["budget_chance"]["lower"], 1/3)
+        self.assertAlmostEqual(route["expected_cost"], 1.5 * 3)
+        self.assertEqual(routes["transmute", "regal"]["budget_chance"]["upper"], 0)
+        self.assertIn("Next roll", summary(report))
+
+    def test_blocked_and_complete(self):
+        self.assertEqual(self.plan(bow("Magic", "Damage 2"))["status"], "blocked")
+        self.assertEqual(self.plan(bow(level=74))["status"], "blocked")
+        self.assertEqual(self.plan(bow(level=74))["minimum_ilvl"], 75)
+        self.assertEqual(self.plan(bow("Rare", "Damage 8\nSpeed"))["status"], "complete")
+        self.assertEqual(self.plan(bow("Magic", "Cold"), goals=[
+            dict(mod="Damage", alternatives=["Cold"])])["status"], "complete")
+
+    def test_budget_pause(self):
+        report = self.plan(bow(), budget="1.99")
+        self.assertIsNone(report["affordable"])
+        self.assertIn("Pause.", summary(report))
+        self.assertNotIn("Next for single", summary(report))
+
+    def test_unknown_rates_never_free(self):
+        report = self.plan(bow(), rates={})
+        self.assertNotIn("cheapest", report)
+        self.assertTrue(all(s["expected_cost"] is None for s in report["strategies"]))
+
+    def test_invalid_inputs(self):
+        for goals in ([], [dict(mod="Speed", tier=False)], [dict(mod="X")],
+                      [dict(mod="Speed")] * 2, [dict(mod="Cold", priority="optional")]):
+            with self.assertRaises(ValueError):
+                self.plan(bow(), goals=goals)
+        with self.assertRaisesRegex(ValueError, "non-unique"):
+            self.plan(bow("Unique"))
+        self.db.execute("UPDATE item_classes SET name='Other' WHERE class_id='Bows'")
+        with self.assertRaises(ValueError):
+            self.plan(bow().replace("Bows", "Crossbows"))
+
+    def test_session(self):
+        session, _ = start(self.db, self.snapshot, bow(), self.config)
+        magic = bow("Magic", "Damage 8")
+        with self.assertRaises(ValueError):
+            observe(self.db, session, magic, "exalt")
+        observe(self.db, session, magic, "transmute")
+        self.assertEqual(resume(self.db, session)[2]["affordable"], ["augment"])
+        for text in (magic, bow(level=80)):
+            with self.assertRaises(ValueError):
+                observe(self.db, session, text)
+        result = observe(self.db, session, bow("Magic", "Damage 8\nSpeed"))
+        self.assertEqual(result["status"], "complete")
+        self.assertIsNone(result["ledger"]["remaining"])
+        self.assertEqual(confirm_last(self.db, session, "augment")["remaining"], 0)
+        with self.assertRaises(ValueError):
+            confirm_last(self.db, session, "augment")
+        observe(self.db, session, bow("Magic", "Damage 6\nSpeed"))
+        events = history(self.db, session)
+        self.assertEqual([e["status"] for e in events], ["start", "confirmed", "confirmed", "unknown"])
+        self.assertEqual(events[2]["action"], "augment")
+        self.assertEqual(events[3]["delta"]["removed"][0][2], [8])
+
+    @unittest.skipUnless(os.environ.get("POE_TEST_TK"), "Requires a graphical display")
+    def test_workbench(self):
+        from poe2craft.desktop import Workbench, tk
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        ui = Workbench(root, self.db)
+        ui.blank()
+        ui.mod.current(list(ui.mods).index("Speed"))
+        ui.add()
+        ui.preview()
+        ui.begin()
+        ui.watch.set(True)
+        root.clipboard_clear()
+        root.clipboard_append(bow("Magic", "Speed"))
+        root.update()
+        ui.poll()
+        self.assertIn("Required goals met", ui.output.get("1.0", "end"))
+        ui.log()
+        self.assertIn("inferred transmute", ui.output.get("1.0", "end"))
+        ui.restore()
+        self.assertFalse(ui.watch.get())
+        self.assertIn("Required goals met", ui.output.get("1.0", "end"))
+
+
+@unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT to the reference export")
+class ExportBowTests(unittest.TestCase):
+    def test_two_exalts_against_raw_weights(self):
+        source = Path(os.environ["POE_CRAFT_OUT"])
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        with open_catalog(":memory:") as db:
+            snapshot = import_reference(db, source)
+            report = advise(db, snapshot, (examples / "bow.txt").read_text(),
+                            **json.loads((examples / "bow.json").read_text()))
+        self.assertEqual(report["minimum_ilvl"], 81)
+        weights = Counter()
+        for m in json.loads((source / "mods.json").read_bytes())["normal"]:
+            if "Bows" not in m["itemClasses"] or m.get("reqDefence"):
+                continue
+            families = set(m["families"]) | {m["group"]}
+            if families & {"LocalPhysicalDamagePercent", "IncreasedAttackSpeed"}:
+                continue
+            for t in m["tiers"]:
+                if t["ilvl"] <= 82:
+                    weight = t.get("weightByClass", {}).get("Bows", t["weight"])
+                    weights["all"] += weight
+                    for group, tier in (("PhysicalDamage", 2), ("IncreaseSocketedGemLevel", 1)):
+                        if group in families:
+                            weights[group] += weight
+                        if m["group"] == group and t["t"] <= tier:
+                            weights[group + "_hit"] += weight
+        total = weights["all"]
+        physical, skills = "PhysicalDamage", "IncreaseSocketedGemLevel"
+        expected = sum(weights[a + "_hit"] / total * weights[b + "_hit"] / (total - weights[a])
+                       for a, b in ((physical, skills), (skills, physical)))
+        plan = next(s for s in report["strategies"] if len(s["plan"]) == 2)
+        self.assertAlmostEqual(plan["probability"], expected, places=14)

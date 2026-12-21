@@ -1,0 +1,77 @@
+PoE2 Crafting Analyzer — dziennik problemów
+
+Plik prowadzony ręcznie podczas rozwoju projektu. Nie zawiera danych ze
+schowka, tokenów ani prywatnych opisów przedmiotów. Nowy wpis powinien
+zawierać datę, identyfikator, status, objawy, wpływ, wykonane działania,
+następny krok i sposób sprawdzenia rozwiązania.
+
+OTWARTE
+
+2026-12-21 | BOW-001 | Weryfikacja danych o łukach
+Objaw — oba zapytania do PoE2DB zakończyły się odpowiedzią HTTP 403.
+Sprawdzane adresy
+https://poe2db.tw/us/Bows
+https://poe2db.tw/us/Dualstring_Bow
+Wpływ — nie udało się potwierdzić aktualnych tierów, wag i zakresów.
+Doradca korzysta z eksportu PoE-Craft b8aecd3. Wersja gry jest nieznana.
+Wszystkie wyniki są szacunkami. Zgodność obliczeń z eksportem nie dowodzi
+zgodności z grą.
+Działania — pozostawiono status unverified. Nie omijano ograniczeń serwisu.
+Dalej — porównać tabelę łuków z dostępnymi legalnie danymi dla tego samego
+patcha. Zapisać źródło, datę, wersję gry i potwierdzone pola. Sprawdzić
+osobno identyfikatory baz, grupy, progi iLvl, zakresy, wagi i reguły losowania.
+
+2026-12-21 | DATA-002 | Rozbieżności między eksportem i opisami gry
+Objaw — wcześniejsza analiza wykazała różne wartości Flaring dla kusz
+i różne tiery tego samego moda mana leech. Szczegóły w docs/item-sources.md.
+Wpływ — program może odrzucić prawidłowy opis. Dotychczasowe przykłady
+dotyczą kusz. Nie potwierdzają analogicznego błędu dla łuków.
+Działania — przy konflikcie program wstrzymuje rekomendacje.
+Dalej — zebrać zaawansowane opisy łuków z numerem patcha, dodać testy
+regresji i porównać dane bez nadpisywania poprzedniego importu.
+
+2026-12-21 | SESSION-003 | Brak jednoznacznego dowodu zużycia waluty
+Objaw — identyczną zmianę opisu mogą spowodować różne operacje. Schowek
+nie podaje liczby wydanych walut ani tożsamości przedmiotu.
+Wpływ — skopiowanie innego łuku tej samej bazy i poziomu może wyglądać
+jak kolejny krok. Pominiętych operacji nie da się wiarygodnie odtworzyć.
+Działania — rozróżniono confirmed, inferred i unknown. Niepotwierdzone kroki
+nie zwiększają wydatków. Pozostały budżet jest wtedy nieznany.
+Dalej — kopiować ten sam łuk po każdym kroku. Sprawdzić historię i potwierdzić
+ostatnią walutę przed następnym krokiem. Dodać korekty starszych wpisów.
+
+2026-12-21 | UI-004 | Brak testu na Windows
+Objaw — dostępne środowisko testowe działa pod Linuksem.
+Wpływ — zachowanie schowka i okna nad grą na Windows pozostaje niepotwierdzone.
+Działania — przetestowano okno Tk i zmianę schowka na ekranie wirtualnym.
+Dalej — sprawdzić w Windows start, skalowanie, wklejanie zaawansowanych
+opisów, tryb okna na wierzchu oraz wyłączanie obserwacji schowka.
+
+ROZWIĄZANE W ŚRODOWISKU ROBOCZYM
+
+2026-12-21 | ENV-005 | Niepełna lokalna kopia projektu
+Objaw — początkowo dostępny był tylko pierwszy commit. Połączenie Git
+przez domyślny serwer proxy nie działało.
+Działania — pobrano origin/main z zatwierdzonym dostępem sieciowym
+i zaktualizowano gałąź bez zmiany historii.
+Weryfikacja — obecne są kod, raport audytu, README, dokumentacja i testy.
+
+2026-12-21 | ENV-006 | Pomijane testy integracyjne
+Objaw — cztery testy wymagały plików spoza Git. Brakowało POE_CRAFT_OUT.
+Działania — pobrano publiczny eksport PoE-Craft do katalogu tymczasowego
+i wskazano scraper/out przez POE_CRAFT_OUT. Import wykazał 1601 baz.
+Weryfikacja — cztery testy integracyjne przeszły. Na nowym komputerze
+trzeba ponownie wskazać katalog z bases.json i mods.json.
+
+2026-12-21 | ENV-007 | Brak ekranu do testów interfejsu
+Objaw — brak DISPLAY, pakietu xvfb w lokalnym indeksie apt oraz dostępu
+do ekranu testowego z izolowanego procesu.
+Działania — pobrano Xvfb dla Debiana 13 z oficjalnego archiwum i uruchomiono
+test interfejsu w środowisku mającym dostęp do wirtualnego ekranu.
+Weryfikacja — test_workbench przeszedł na osobnym ekranie.
+
+2026-12-21 | TEST-008 | Brak importu w nowym teście łuków
+Objaw — NameError dla Counter przy odczycie surowych wag.
+Działania — dodano import w tests/test_advisor.py.
+Weryfikacja — test dwóch Exalted Orb porównał obie kolejności trafienia
+celów z niezależnym wyliczeniem na podstawie mods.json i przeszedł.

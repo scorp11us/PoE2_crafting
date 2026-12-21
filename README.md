@@ -1,6 +1,6 @@
 # PoE2 Crafting Analyzer
 
-The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models four basic currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. The desktop UI and automatic equipment prices are future milestones.
+The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models four basic currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. A first desktop workbench is available for non-unique bows.
 
 ## Run locally
 
@@ -18,6 +18,17 @@ python -m poe2craft analyze examples/flexed-crossbow.txt --summary
 The example path matches the local archive layout. Point it at the directory containing `bases.json` and `mods.json` from the [PoE-Craft reference](https://github.com/YacineBedd/PoE-Craft). The import reads existing files offline. The reference download and local database stay outside Git. A new clone needs the JSON files to reproduce the catalog. No source files are required for the synthetic tests.
 
 By default the database is `poe2.sqlite3` in the working directory. Supply `--db PATH` before the command to use another file. Import creates the schema automatically. Use `--snapshot ID` with `analyze` to select an older import.
+
+## Bow crafting advisor
+
+After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or compare the synthetic example offline.
+
+```powershell
+python -m poe2craft desktop
+python -m poe2craft advise examples/bow.txt examples/bow.json --summary
+```
+
+The optional desktop smoke test requires Tk and a dedicated display. Set POE_TEST_TK=1 only on a test desktop because the test replaces clipboard contents. See the [issue log](log_error.txt) for known limitations.
 
 ## Inspect a copied item
 

@@ -16,7 +16,7 @@ def _amount(value):
 
 def _budget_probability(successes, failures, budget):
     """Include a possible last partial attempt. Bound variable failed-run costs."""
-    p = sum(prob for _, prob in successes)
+    p = min(1, sum(prob for _, prob in successes))
     if not p:
         return None
 

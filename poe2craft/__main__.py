@@ -6,6 +6,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+from .advisor import advise, summary as advisor_summary
+from .sessions import start, observe, history, ledger
 from .analysis import ACTIONS, analyze_item
 from .catalog import normal_pool, snapshot_info
 from .costs import plan_cost, cost_summary
@@ -146,6 +148,18 @@ def main():
     listings = commands.add_parser("listings", help="Summarize manually collected asking prices offline")
     listings.add_argument("file", type=Path)
     listings.add_argument("--summary", action="store_true")
+    commands.add_parser("desktop", help="Open the local bow workbench")
+    advisor = commands.add_parser("advise", help="Compare bow crafting plans")
+    advisor.add_argument("file", type=Path)
+    advisor.add_argument("config", type=Path)
+    advisor.add_argument("--start", action="store_true", help="Save a local session")
+    advisor.add_argument("--summary", action="store_true")
+    update_item = commands.add_parser("observe", help="Record a bow and recalculate plans")
+    update_item.add_argument("session", type=int)
+    update_item.add_argument("file", type=Path)
+    update_item.add_argument("--confirm", choices=ACTIONS)
+    log = commands.add_parser("history")
+    log.add_argument("session", type=int)
     args = parser.parse_args()
     if args.command == "listings":
         try:
@@ -158,6 +172,32 @@ def main():
         parser.error("Database not found. Run import-reference first.")
     try:
         with open_catalog(args.db) as db:
+            if args.command == "desktop":
+                from .desktop import launch
+                launch(db)
+                return
+            if args.command == "history":
+                print(json.dumps(dict(ledger=ledger(db, args.session), events=history(db, args.session)), indent=2))
+                return
+            if args.command == "observe":
+                result = observe(db, args.session, args.file.read_text(encoding="utf-8-sig"), args.confirm)
+                print(advisor_summary(result))
+                return
+            if args.command == "advise":
+                snapshot = snapshot_info(db)["id"]
+                text = args.file.read_text(encoding="utf-8-sig")
+                config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+                if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost"}:
+                    raise ValueError("Expected goals and optional rates, budget and base_cost")
+                if args.start:
+                    session, result = start(db, snapshot, text, config)
+                    result["session"] = session
+                    if args.summary:
+                        print(f"Session {session}")
+                else:
+                    result = advise(db, snapshot, text, **config)
+                print(advisor_summary(result) if args.summary else json.dumps(result, indent=2))
+                return
             if args.command == "init":
                 print(f"Catalog ready: {args.db}")
                 return

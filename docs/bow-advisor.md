@@ -1,0 +1,31 @@
+# Bow workshop
+
+This first desktop workbench uses Python's optional Tk module. On Windows include Tcl/Tk when installing Python. Import the reference data as described in the README. Run from the directory containing the catalog.
+
+1. Run `python -m poe2craft desktop`. Paste one complete English bow with advanced modifier descriptions. Alternatively choose a base and item level, click **Create** and edit the text. A blank base is a hypothetical Normal item. The level is a modeling input. It does not prove that the base drops at that level.
+2. Select a modifier, the worst acceptable tier and a priority. Click **Add** for each goal. T2 includes T1. At least one goal must be required. Required goals determine success. Preferred and optional outcomes break probability ties, in that order. The plan stops when all required goals are met.
+3. Enter prices in Exalted Orbs. Base means the entire starting bow including existing modifiers. Zero assumes free replacements. Enter rates per orb and a budget if known. Missing rates disable affected cost estimates. **Preview** does not save the item.
+4. **Start session** saves the current item, goals, rates and catalog snapshot in the local SQLite database. Changes to the editor only affect previews and new sessions. Use **Resume** to recover a saved session. Older catalog snapshots remain accessible via the CLI.
+5. After one operation replace the editor contents, select the currency and click **Record result**. Leave **Infer** selected for an unconfirmed guess. Alternatively enable clipboard monitoring, copy the same bow after each operation, then select the currency and click **Confirm last** before the next change. Monitoring reads clipboard text every 850 ms while enabled in an active session. It can save the entire accepted bow description, including notes, in plain text. Use a dedicated clipboard and disable monitoring before unrelated work. The app cannot verify item identity. It never clicks, sends keys or accesses game memory.
+6. **History** shows UTC events, modifier changes and known spend. Unconfirmed or unpriced changes suppress the remaining balance. After a change the price of an equivalent replacement is unknown. The advisor only compares affordable remaining routes on the current bow when the balance is known. A paused recommendation means no fully priced complete route fits. Other listed routes are hypothetical.
+
+## Command line
+
+```powershell
+python -m poe2craft advise examples/bow.txt examples/bow.json --summary
+python -m poe2craft advise examples/bow.txt examples/bow.json --start --summary
+python -m poe2craft observe 1 next-bow.txt --confirm exalt
+python -m poe2craft history 1
+```
+
+Replace 1 with the printed session ID. Omit the summary flag on advise for per-step probabilities. Use an exact mod_id or unambiguous group_id from pool. A goal can include an alternatives array of IDs. A matching tier of any listed ID satisfies that goal. Goals must have disjoint IDs. The editor supports one ID per goal. The CLI supports alternatives.
+
+## Scope and model
+
+Only ordinary, non-unique Bows are enabled. The model enumerates legal prefixes of plans using Transmutation, Augmentation, Regal and Exalted Orbs. These add one affix each. The model preserves existing affixes. It excludes rerolls, omens, essences, special currency variants, final DPS targets and rolls within tiers. The minimum item level tests family and slot compatibility of the required goals on a fresh base with the same slot adjustments.
+
+Each transition uses the eligible tier weight divided by the total eligible weight. States with the same prefix count, blocked families and completed goals share future transitions at a given step. The calculation propagates floating-point probability mass without sampling. It stops on success, lack of rolls, an unreachable required goal or plan exhaustion. It compares fixed plans and replans after each observation. It cannot certify global optimality over other mechanics.
+
+The highest single-attempt probability is distinct from the lowest expected repeat cost or fewest expected operations. Repeat estimates assume independent identical replacements and no resale. See [budget bounds](economy.md). The budget ranking uses the lower bound. The next-action suggestion prioritizes single-attempt probability among fully affordable priced routes when a budget is known.
+
+The example uses synthetic item text and fictional prices. On 2026-12-21 the [Bows](https://poe2db.tw/us/Bows) and [Dualstring Bow](https://poe2db.tw/us/Dualstring_Bow) pages returned HTTP 403. No bow-specific field was verified against the live game. The reference export at b8aecd3 has no known game patch. See [issue log](../log_error.txt).
