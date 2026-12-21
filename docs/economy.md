@@ -4,6 +4,10 @@ Reviewed on 2026-12-21. The local modifier export has no confirmed patch identif
 
 ## Sources
 
+The optional [PoE2 Scout public API](https://api.poe2scout.com/swagger/index.html) was checked on 2026-12-21 against Standard. A single manual category request asks for Exalted Orb prices. The importer checks that Exalted is priced at one, matches currency metadata IDs, and keeps each league separate. Its six-hour reuse window is a local choice. [Scout's guidance](https://github.com/poe2scout/poe2scout#api) asks sustained users to include a contact. No recurring polling is configured.
+
+Scout snapshots store the retrieval time in UTC. The cost calculator uses `CurrentPrice`. The most recent valid historical point is displayed separately because its time and price can differ. The exact observation time of the current quote is unknown. A missing quote stays unavailable even if a historical point exists. With Scout, `--hour` filters by the UTC hour of retrieval.
+
 The [GGG Currency Exchange reference](https://www.pathofexile.com/developer/docs/reference) describes completed hourly market aggregates for the PoE2 realm. The downloader follows the [GGG identification guidelines](https://www.pathofexile.com/developer/docs). It requests a single hour, checks the next timestamp, caches successful responses and makes no automatic retries. A response at the end of the stream supplies no new rates. The client has been tested with simulated HTTP responses only.
 
 At review time GGG reported that new application registrations could not be processed. The public exchange endpoint lists no OAuth scope. GGG still specifies an application identifier and contact in its general User-Agent guidelines. The client leaves both unset by default. Local calculations and file imports require neither field.

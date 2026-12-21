@@ -13,6 +13,7 @@ from .database import open_catalog
 from .exchange import local_rates, parse_hour, rate_history, update_exchange
 from .probability import odds, simulate
 from .reference import import_reference
+from .scout import scout_history, update_scout
 from .trade import trade_filters, trade_summary
 from .weapons import weapon_summary
 
@@ -92,10 +93,12 @@ def main():
     parser.add_argument("--db", type=Path, default=Path("poe2.sqlite3"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Create an empty catalog or migrate it")
+    scout = commands.add_parser("scout-update", help="Manually fetch PoE2 Scout currency prices")
+    scout.add_argument("--league", required=True, help="Exact PoE2 league name")
     update = commands.add_parser("exchange-update", help="Save a completed GGG exchange hour")
     update.add_argument("--file", type=Path, help="Import a separate offline exchange response")
-    rates = commands.add_parser("rates", help="Show hourly exchange volumes and Exalted Orb rates")
-    rates.add_argument("--limit", type=int, default=24, help="Number of stored hours to show")
+    rates = commands.add_parser("rates", help="Show stored exchange rates and snapshots")
+    rates.add_argument("--limit", type=int, default=24, help="Number of stored snapshots to show")
     cost = commands.add_parser("cost", help="Estimate repeat costs and budget risk")
     cost.add_argument("--base-cost", required=True, help="Cost of each equivalent starting item")
     cost.add_argument("--budget", required=True, help="Total available including bases")
@@ -105,7 +108,7 @@ def main():
         command.add_argument("--hour", type=parse_hour, help="UTC start such as 2026-01-01T12:00Z")
     for command in (rates, cost):
         command.add_argument("--league", required=True)
-        sources = ["ggg", "file", "local"] if command is cost else ["ggg", "file"]
+        sources = ["ggg", "scout", "file"] + (["local"] if command is cost else [])
         command.add_argument("--source", choices=sources, default="ggg")
         command.add_argument("--refresh", action="store_true", help="Fetch GGG data if uncached")
     load = commands.add_parser("import-reference", help="Load local PoE-Craft JSON files")
@@ -140,12 +143,15 @@ def main():
         command.add_argument("--mod", required=command is not estimate, help="Exact modifier or group ID")
         command.add_argument("--tier", type=int, help="Exact catalog tier of the target")
     args = parser.parse_args()
-    if args.command not in ("init", "import-reference", "exchange-update") and not args.db.is_file():
+    if args.command not in ("init", "import-reference", "exchange-update", "scout-update") and not args.db.is_file():
         parser.error("Database not found. Run import-reference first.")
     try:
         with open_catalog(args.db) as db:
             if args.command == "init":
                 print(f"Catalog ready: {args.db}")
+                return
+            if args.command == "scout-update":
+                print(json.dumps(update_scout(db, args.league), indent=2))
                 return
             if args.command == "exchange-update":
                 print(json.dumps(update_exchange(db, args.hour, file=args.file), indent=2))
@@ -161,8 +167,12 @@ def main():
                     if args.source != "ggg":
                         raise ValueError("--refresh requires --source ggg")
                     args.hour = parse_hour(update_exchange(db, args.hour)["hour"])
-                history = rate_history(db, args.league, source=args.source, hour=args.hour,
-                                       limit=args.limit if args.command == "rates" else 1)
+                limit = args.limit if args.command == "rates" else 1
+                if args.source == "scout":
+                    history = scout_history(db, args.league, hour=args.hour, limit=limit)
+                else:
+                    history = rate_history(db, args.league, source=args.source, hour=args.hour,
+                                           limit=limit)
                 if args.command == "rates":
                     print(json.dumps(history, indent=2))
                     return

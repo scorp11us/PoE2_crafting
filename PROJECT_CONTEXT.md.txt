@@ -242,7 +242,7 @@ Użytkownik:
 - Każda wycena powinna wskazywać poziom wiarygodności.
 - Projektuj modułowo, aby aktualizacje PoE2 nie wymagały przebudowy całej aplikacji.
 
-### 12. Pierwsze zadanie
+### 12. Pierwsze zadanie (zakończone, zapis historyczny)
 
 Przeprowadź audyt obecnego katalogu projektu oraz repozytorium referencyjnego PoE-Craft.
 
@@ -260,3 +260,11 @@ Przygotuj raport zawierający:
 9. Kolejność implementacji modułów.
 
 Przedstaw raport do zatwierdzenia.
+
+### 13. Stan prac 21 grudnia 2026 r.
+
+Audyt zakończono, a użytkownik zlecił implementację. Działa lokalny silnik Python z katalogiem SQLite, analizą przedmiotów i broni, filtrami porównywania, symulacją oraz szacowaniem kosztów. Opis poleceń znajduje się w README.md. Interfejs desktopowy i wycena indywidualnych przedmiotów rare pozostają do wykonania.
+
+PoE2 Scout służy do sporadycznego pobierania kursów na żądanie. Nie uruchamiaj automatycznego odświeżania w tle. Dostęp do GGG pozostaje nieskonfigurowany. Do zwykłych testów nie trzeba pobierać cen.
+
+W świeżej kopii z GitHub użyj Pythona 3.11+ i polecenia python -m unittest discover -v. Testy syntetyczne działają bez pobierania dodatkowych danych. Katalog reference i lokalna baza SQLite nie wchodzą do repozytorium. Cztery testy integracyjne wymagają eksportu PoE-Craft wskazanego przez POE_CRAFT_OUT.

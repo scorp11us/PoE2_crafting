@@ -81,6 +81,20 @@ python -m poe2craft cost examples/weapon-crossbow.txt --league Demo --source loc
 
 ## Exchange history
 
+### Occasional PoE2 Scout lookup
+
+Only `scout-update` contacts [PoE2 Scout](https://api.poe2scout.com/swagger/index.html). It requests a single currency category in Exalted Orbs for the chosen league, with no login, email or API key. The next two commands work offline against the saved snapshot.
+
+```powershell
+python -m poe2craft scout-update --league Standard
+python -m poe2craft rates --league Standard --source scout --limit 1
+python -m poe2craft cost examples/weapon-crossbow.txt --league Standard --source scout --plan exalt exalt exalt --mod IncreaseSocketedGemLevel --tier 1 --base-cost 2 --budget 100 --trials 100000 --seed 42 --summary
+```
+
+Replace Standard with the exact league name. The example starting price and budget are assumptions. Repeat requests for a league reuse its local snapshot for six hours. There is no timer, and `--refresh` is unavailable with Scout. For sustained use, [Scout requests contact details](https://github.com/poe2scout/poe2scout#api) in the User-Agent. This integration is intended for occasional manual checks.
+
+### Official exchange and offline examples
+
 Try a synthetic hourly response without connecting to GGG. File data stays separate from downloaded rates.
 
 ```powershell

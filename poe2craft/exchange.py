@@ -167,6 +167,8 @@ def local_rates(league, values):
 
 
 def prices_in_exalts(digest):
+    if digest["source"] == "scout":
+        return {key: Fraction(str(row["exalts_per_unit"])) for key, row in digest["quotes"].items()}
     if digest["source"] == "local":
         return {"exalt": Fraction(1), **{k: Fraction(v) for k, v in
                                         digest["assumed_exalts_per_unit"].items()}}

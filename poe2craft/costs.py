@@ -91,6 +91,9 @@ def plan_cost(db, snapshot, text, plan, *, mod, digest, base_cost, budget,
         warnings.append("File rates are unverified. They may be synthetic.")
     if digest["source"] == "local":
         warnings.append("Using local assumptions only. No market data requested.")
+    if digest["source"] == "scout":
+        warnings.append(f"Scout snapshot fetched {digest['age_hours']}h ago. "
+                        "The exact time of each current quote is unknown.")
     if digest.get("hours_since_close", 0) > 0:
         warnings.append("Rates are older than the most recent completed hour.")
     if "divine" not in prices:
@@ -126,7 +129,7 @@ def cost_summary(result):
         f"{result['base']} | " + " -> ".join(result["plan"]),
         f"{result['target_mod']} | " + (f"T{result['target_tier']}" if result['target_tier'] else "any tier"),
         f"Unverified model | {result['method']} | {rates['league']} | "
-        f"{rates['source']} {rates.get('hour', '')}".rstrip(),
+        f"{rates['source']} {rates.get('fetched_utc', rates.get('hour', ''))}".rstrip(),
         f"Fresh base per attempt: {money(result['base_cost'])}",
         f"Chance per attempt: {result['probability']:.6%}",
         f"Mean cost per attempt: {money(result['mean_cost_per_attempt'])}",
