@@ -6,9 +6,10 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from .analysis import analyze_item
+from .analysis import ACTIONS, analyze_item
 from .catalog import normal_pool, snapshot_info
 from .database import open_catalog
+from .probability import odds, simulate
 from .reference import import_reference
 
 
@@ -51,6 +52,36 @@ def item_summary(result):
     return "\n".join(lines)
 
 
+def probability_summary(result):
+    lines = [
+        f"{result['base']} | iLvl {result['item_level']} | " + " -> ".join(result["plan"]),
+        f"Unverified estimates | snapshot {result['snapshot_id']} | {result['model']}",
+    ]
+    if result["target_mod"]:
+        tier = f"T{result['target_tier']}" if result["target_tier"] else "any tier"
+        lines.append(f"Target: {result['target_mod']} ({tier})")
+    if "trials" in result:
+        lines.append(f"Monte Carlo: {result['hits']}/{result['trials']} hits "
+                     f"({result['probability']:.6%}) | seed {result['seed']}")
+        for i, action in enumerate(result["plan"]):
+            lines.append(f"{i+1}. {action}: {result['uses_by_step'][i]} uses, "
+                         f"{result['hits_by_step'][i]} first hits")
+        lines.append(f"Stalled before completing plan: {result['stalled']}")
+    else:
+        total = result["total_weight"]
+        lines.append(f"Eligible tiers: {result['candidate_count']} | total weight {total}")
+        for side, weight in result["side_weights"].items():
+            lines.append(f"{side.title()}: {weight / total:.6%}")
+        if result["target_mod"]:
+            lines.append(f"Target chance: {result['selected_weight']}/{total} "
+                         f"({result['probability']:.6%})")
+        for row in result["outcomes"]:
+            lines.append(f"{row['affix']} | {row['mod_id']} T{row['tier']} "
+                         f"({row['tier_name'] or row['name']}) | "
+                         f"{row['weight']}/{total} = {row['probability']:.6%}")
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description="PoE2 Crafting Analyzer · offline catalog")
     parser.add_argument("--db", type=Path, default=Path("poe2.sqlite3"))
@@ -66,11 +97,21 @@ def main():
     pool.add_argument("--snapshot", type=int)
     pool.add_argument("--block", action="append", default=[], help="Exclude a modifier family")
     analyze = commands.add_parser("analyze", help="Inspect one copied English item")
-    analyze.add_argument("file", nargs="?", type=Path, help="UTF-8 text file (default: stdin)")
-    analyze.add_argument("--snapshot", type=int)
-    analyze.add_argument("--summary", action="store_true", help="Print a short text report")
+    estimate = commands.add_parser("odds", help="Estimate one roll using unverified weights")
+    estimate.add_argument("--action", required=True, choices=ACTIONS)
+    sim = commands.add_parser("simulate", help="Estimate first hits over a fixed plan")
+    sim.add_argument("--plan", nargs="+", required=True, choices=ACTIONS)
+    sim.add_argument("--trials", type=int, default=10000)
+    sim.add_argument("--seed", type=int, default=0)
+    for command in (analyze, estimate, sim):
+        command.add_argument("file", nargs="?", type=Path, help="UTF-8 text file (default: stdin)")
+        command.add_argument("--snapshot", type=int)
+        command.add_argument("--summary", action="store_true", help="Print a text report")
+    for command in (estimate, sim):
+        command.add_argument("--mod", required=command is sim, help="Exact modifier or group ID")
+        command.add_argument("--tier", type=int, help="Exact catalog tier of the target")
     args = parser.parse_args()
-    if args.command in ("pool", "info", "analyze") and not args.db.is_file():
+    if args.command not in ("init", "import-reference") and not args.db.is_file():
         parser.error("Database not found. Run import-reference first.")
     try:
         with open_catalog(args.db) as db:
@@ -83,11 +124,18 @@ def main():
                 snapshot = args.snapshot
             result = snapshot_info(db, snapshot)
             result["verification"] = "unverified"
-            if args.command == "analyze":
+            if args.command in ("analyze", "odds", "simulate"):
                 text = args.file.read_text(encoding="utf-8-sig") if args.file else sys.stdin.read()
-                result = analyze_item(db, result["id"], text)
+                if args.command == "analyze":
+                    result = analyze_item(db, result["id"], text)
+                elif args.command == "odds":
+                    result = odds(db, result["id"], text, args.action, mod=args.mod, tier=args.tier)
+                else:
+                    result = simulate(db, result["id"], text, args.plan, mod=args.mod,
+                                      tier=args.tier, trials=args.trials, seed=args.seed)
                 if args.summary:
-                    print(item_summary(result))
+                    print(item_summary(result) if args.command == "analyze"
+                          else probability_summary(result))
                     return
             elif args.command == "pool":
                 candidates = normal_pool(db, result["id"], args.base, args.ilvl,

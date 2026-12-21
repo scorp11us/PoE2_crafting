@@ -140,26 +140,34 @@ def _adjustments(item, base, issues):
     return changes
 
 
-def _slots(rarity, changes, counts):
+def slots(rarity, changes, counts):
     if rarity == "normal":
         return {side: -counts[side] for side in _SIDES}
     return {side: max(0, _LIMIT[rarity] + changes[side]) - counts[side] for side in _SIDES}
 
 
+ACTIONS = {
+    "transmute": ("Orb of Transmutation", "normal", "magic"),
+    "augment": ("Orb of Augmentation", "magic", "magic"),
+    "regal": ("Regal Orb", "magic", "rare"),
+    "exalt": ("Exalted Orb", "rare", "rare"),
+}
+
+
+def eligible_tiers(remaining, free, blocked):
+    return [r for r in remaining if free[r["affix"]] > 0 and blocked.isdisjoint(r["families"])]
+
+
 def _operations(item, changes, counts, remaining):
     """Preview basic add-one operations using the target rarity's slot limits."""
-    actions = {
-        "normal": [("Orb of Transmutation", "magic")],
-        "magic": [("Orb of Augmentation", "magic"), ("Regal Orb", "rare")],
-        "rare": [("Exalted Orb", "rare")],
-    }
     options = []
-    for currency, target in actions[item.rarity]:
-        slots = _slots(target, changes, counts)
-        tiers = [r for r in remaining if slots[r["affix"]] > 0]
+    for key, (currency, source, target) in ACTIONS.items():
+        if source != item.rarity:
+            continue
+        tiers = eligible_tiers(remaining, slots(target, changes, counts), set())
         if tiers:
             options.append({
-                "currency": currency, "result_rarity": target,
+                "action": key, "currency": currency, "result_rarity": target,
                 "candidate_tiers": dict(Counter(r["affix"] for r in tiers)),
                 "unknown_weights": sum(r["weight"] is None for r in tiers),
             })
@@ -167,6 +175,12 @@ def _operations(item, changes, counts, remaining):
 
 
 def analyze_item(db: sqlite3.Connection, snapshot: int, text: str) -> dict:
+    report, _ = prepare_item(db, snapshot, text)
+    return report
+
+
+def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict, list[dict]]:
+    """Resolve the item and return the remaining pool before any rarity transition."""
     item = parse_item(text)
     base = _resolve_base(db, snapshot, item)
     pool = normal_pool(db, snapshot, base["base_id"], item.item_level)
@@ -181,31 +195,29 @@ def analyze_item(db: sqlite3.Connection, snapshot: int, text: str) -> dict:
 
     headers = Counter(mod.kind for mod in item.modifiers if mod.kind in _SIDES)
     counts, blocked = Counter(), set()
+    families_by_id = {r["mod_id"]: r["families"] for r in pool}
     for entry in explicit:
         if len(entry["matches"]) != 1:
             continue
         match = entry["matches"][0]
-        families = {r[0] for r in db.execute(
-            "SELECT family FROM modifier_families WHERE snapshot_id=? AND mod_id=?",
-            (snapshot, match["mod_id"])
-        )}
+        families = set(families_by_id[match["mod_id"]])
         if blocked & families:
             issues.append(f"Conflicting modifier families: {sorted(blocked & families)}")
         blocked.update(families)
         counts[match["affix"]] += 1
 
-    slots = None
+    free = None
     if not issues:
-        slots = _slots(item.rarity, changes, counts)
-        if min(slots.values()) < 0:
+        free = slots(item.rarity, changes, counts)
+        if min(free.values()) < 0:
             issues.append("More modifiers than available slots")
-            slots = None
+            free = None
     operations = []
+    remaining = []
     if item.flags:
         issues.append("Standard operation preview disabled for flagged items")
     if not issues:
-        remaining = normal_pool(db, snapshot, base["base_id"], item.item_level,
-                                blocked_families=tuple(sorted(blocked)))
+        remaining = [r for r in pool if blocked.isdisjoint(r["families"])]
         operations = _operations(item, changes, counts, remaining)
     return {
         "snapshot_id": snapshot, "verification": "unverified",
@@ -216,6 +228,7 @@ def analyze_item(db: sqlite3.Connection, snapshot: int, text: str) -> dict:
                                if m.kind in ("implicit", "rune", "enchant")],
         "explicit": explicit, "header_counts": {side: headers[side] for side in _SIDES},
         "matched_counts": {side: counts[side] for side in _SIDES},
-        "open_slots": slots, "blocked_families": sorted(blocked),
+        "open_slots": free, "blocked_families": sorted(blocked),
+        "slot_adjustments": {side: changes[side] for side in _SIDES},
         "operation_preview": operations, "issues": issues,
-    }
+    }, remaining

@@ -24,6 +24,15 @@ def mod(key, affix, text, ranges, weight=10, level=1):
             "tiers": [{"t": 1, "name": key, "ilvl": level, "v": ranges, "weight": weight}]}
 
 
+def load_crossbow(db, mods, base):
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp)
+        bases = {"Crossbows": {"classTags": [], "itemClass": "Crossbow", "bases": [base]}}
+        (path / "bases.json").write_text(json.dumps(bases), encoding="utf-8")
+        (path / "mods.json").write_text(json.dumps({"normal": mods}), encoding="utf-8")
+        return import_reference(db, path)
+
+
 class ItemTests(unittest.TestCase):
     def setUp(self):
         self.db = self.enterContext(open_catalog(":memory:"))
@@ -42,13 +51,7 @@ class ItemTests(unittest.TestCase):
         self.load()
 
     def load(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp)
-            bases = {"Crossbows": {"classTags": [], "itemClass": "Crossbow",
-                                   "bases": [self.base]}}
-            (path / "bases.json").write_text(json.dumps(bases), encoding="utf-8")
-            (path / "mods.json").write_text(json.dumps({"normal": self.mods}), encoding="utf-8")
-            self.snapshot = import_reference(self.db, path)
+        self.snapshot = load_crossbow(self.db, self.mods, self.base)
 
     def analyze(self, *args, **kwargs):
         return analyze_item(self.db, self.snapshot, copied(*args, **kwargs))

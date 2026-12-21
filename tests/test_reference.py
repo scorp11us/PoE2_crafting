@@ -3,16 +3,63 @@
 import json
 import os
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 from poe2craft.analysis import analyze_item
 from poe2craft.catalog import normal_pool, snapshot_info
 from poe2craft.database import open_catalog
+from poe2craft.probability import odds, simulate
 from poe2craft.reference import import_reference
 
 
 @unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT for local data checks")
 class CrossbowTests(unittest.TestCase):
+    def test_three_exalts_against_enumerated_raw_export(self):
+        # Independent check for this specific copied item. Sum paths directly
+        # from raw JSON without the catalog, sampler or shared filtering code.
+        mods = json.loads((Path(os.environ["POE_CRAFT_OUT"]) / "mods.json").read_bytes())
+        blocked = {"LocalPhysicalDamagePercent", "LocalIncreasedPhysicalDamagePercentAndAccuracyRating",
+                   "IncreasedAttackSpeed"}
+        pool = []
+        for mod in mods["normal"]:
+            families = set(mod["families"]) | {mod["group"]}
+            if "Crossbows" not in mod["itemClasses"] or mod.get("reqDefence") or families & blocked:
+                continue
+            for tier in mod["tiers"]:
+                weight = tier.get("weightByClass", {}).get("Crossbows", tier["weight"])
+                if tier["ilvl"] <= 82 and weight != 0:
+                    self.assertIsNotNone(weight)
+                    pool.append((mod["affix"], families, weight, tier["name"] == "of the Sniper"))
+
+        def exact(rows, free):
+            total = sum(row[2] for row in rows)
+            chance = Fraction(sum(row[2] for row in rows if row[3]), total)
+            if sum(free.values()) > 1:
+                for side, families, weight, hit in rows:
+                    if hit:
+                        continue
+                    after = free.copy()
+                    after[side] -= 1
+                    rest = [r for r in rows if after[r[0]] and not r[1] & families]
+                    chance += Fraction(weight, total) * exact(rest, after)
+            return chance
+
+        expected = float(exact(pool, {"prefix": 1, "suffix": 2}))
+        sample = Path(__file__).resolve().parents[1] / "examples" / "flexed-crossbow.txt"
+        text = sample.read_text(encoding="utf-8")
+        with open_catalog(":memory:") as db:
+            snapshot = import_reference(db, Path(os.environ["POE_CRAFT_OUT"]))
+            target = {"mod": "IncreaseSocketedGemLevel", "tier": 1}
+            result = odds(db, snapshot, text, "exalt", **target)
+            self.assertEqual(result["total_weight"], sum(r[2] for r in pool))
+            self.assertEqual(result["selected_weight"], sum(r[2] for r in pool if r[3]))
+            trials = 100000
+            sim = simulate(db, snapshot, text, ["exalt"] * 3, trials=trials, seed=42, **target)
+            self.assertEqual(sim["stalled"], 0)
+            self.assertAlmostEqual(sim["probability"], expected,
+                                   delta=5 * (expected * (1 - expected) / trials) ** 0.5)
+
     def test_example_with_imported_tiers(self):
         sample = Path(__file__).resolve().parents[1] / "examples" / "flexed-crossbow.txt"
         with open_catalog(":memory:") as db:

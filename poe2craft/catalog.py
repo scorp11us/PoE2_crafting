@@ -54,6 +54,8 @@ def normal_pool(db: sqlite3.Connection, snapshot: int, base: str, item_level: in
     rows = db.execute("""
         SELECT m.mod_id, m.name, m.affix, m.template, m.group_id, t.tier,
                t.min_item_level, t.name AS tier_name, t.ranges,
+               (SELECT json_group_array(f.family) FROM modifier_families f
+                WHERE f.snapshot_id=m.snapshot_id AND f.mod_id=m.mod_id) AS families,
                CASE WHEN w.class_id IS NULL THEN t.weight ELSE w.weight END AS weight,
                CASE WHEN w.class_id IS NULL THEN 'default' ELSE 'class' END AS weight_source
         FROM modifier_classes c
@@ -70,5 +72,6 @@ def normal_pool(db: sqlite3.Connection, snapshot: int, base: str, item_level: in
         ORDER BY m.affix, m.mod_id, t.tier
     """, (snapshot, item["class_id"], item_level, json.dumps(defences),
           json.dumps(blocked_families)))
-    return [dict(row, ranges=json.loads(row["ranges"])) for row in rows
+    return [dict(row, ranges=json.loads(row["ranges"]), families=json.loads(row["families"]))
+            for row in rows
             if row["weight"] != 0]

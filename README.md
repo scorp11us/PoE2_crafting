@@ -1,6 +1,6 @@
 # PoE2 Crafting Analyzer
 
-The offline Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and previews four basic currencies. The desktop UI, probabilistic simulation and market integrations are future milestones.
+The offline Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models four basic currencies. It can calculate single-roll estimates and run repeated crafting plans. The desktop UI and market integrations are future milestones.
 
 ## Run locally
 
@@ -31,8 +31,24 @@ Omit `--summary` for JSON. The parser reads the provided text in memory. It does
 
 - `header_counts` counts explicit prefix/suffix headers in the copied text. `matched_counts` counts single catalog matches. A hybrid grouped under one header counts once. Implicits, runes and enchants stay separate. A fractured explicit still occupies a slot.
 - A mismatch between a copied tier and an otherwise matching catalog record is shown in `tier_conflicts`. Unknown, ambiguous or conflicting modifiers suspend the preview. Plain text can merge several effects into one line, so even a unique match is provisional.
-- `operation_preview` filters by target rarity, available side and all matched modifier families. Candidate counts describe distinct tiers. No probabilities are calculated. The preview excludes special currencies, omens, special pools and flagged items. Unique items and charms have no standard slot preview. The parser does not cover every game-specific exception.
+- `operation_preview` filters by target rarity, available side and all matched modifier families. Candidate counts describe distinct tiers. The preview excludes special currencies, omens, special pools and flagged items. Unique items and charms have no standard slot preview. The parser does not cover every game-specific exception.
 - See [the source notes](docs/item-sources.md) for what was checked.
+
+## Estimate odds and simulate a plan
+
+The following examples target a new T1 projectile skill level suffix on the sample crossbow. **These are estimates from an unverified export and an assumed selection rule.** See [weight evidence and limits](docs/item-sources.md#weight-evidence-and-limits).
+
+```powershell
+python -m poe2craft odds examples/flexed-crossbow.txt --action exalt --summary
+python -m poe2craft odds examples/flexed-crossbow.txt --action exalt --mod IncreaseSocketedGemLevel --tier 1 --summary
+python -m poe2craft simulate examples/flexed-crossbow.txt --plan exalt exalt exalt --mod IncreaseSocketedGemLevel --tier 1 --trials 100000 --seed 42 --summary
+```
+
+- Use `transmute` for Normal to Magic, `augment` for Magic, `regal` for Magic to Rare and `exalt` for Rare. Each step adds one ordinary affix. Put the file before `--plan`, or pipe one item on stdin. Both commands accept `--snapshot ID`. Omit `--summary` for JSON.
+- Run `odds` without a target to list the entire eligible pool. Use an exact `mod_id` or `group_id` as `--mod`. Quote IDs that contain special characters. Omit `--tier` to accept any tier. If a group has several templates, targeting one specific tier requires the individual modifier ID.
+- The model pools the eligible prefix and suffix tiers. Each tier's chance equals its effective weight divided by the sum of all eligible weights. Filtering the report leaves the denominator intact. Missing weights in potentially available slots stop calculation. A blocked or absent target raises an error.
+- Each Monte Carlo trial starts from the original item and stops on its first new target, an exhausted pool or the end of the plan. Slot limits and family exclusions are updated after every roll. A wrong tier can block the target. Stalled trials count as misses. `uses_by_step` counts currency applications across all trials. The default is 10,000 trials with seed 0.
+- The estimates concern modifier tiers only. Stat rolls within a tier, prices, special currency variants and omens are outside this model.
 
 ## Data and limits
 
@@ -48,11 +64,11 @@ Omit `--summary` for JSON. The parser reads the provided text in memory. It does
 python -m unittest discover -v
 ```
 
-To include the optional offline integration test, set the path in the current PowerShell session before running the suite.
+To include the optional offline integration tests, set the path in the current PowerShell session before running the suite.
 
 ```powershell
 $env:POE_CRAFT_OUT = "reference/PoE-Craft-main/PoE-Craft-main/scraper/out"
 python -m unittest discover -v
 ```
 
-The integration test compares the Flexed Crossbow query with the source JSON at four item levels. This verifies import fidelity. Agreement with the current game still requires independent checks.
+The integration tests compare the Flexed Crossbow query with source JSON at four item levels, analyze the sample and compare a seeded simulation with complete enumeration of three-roll paths in the export. Agreement with the current game still requires independent checks.
