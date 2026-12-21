@@ -37,6 +37,52 @@ class BowTests(unittest.TestCase):
     def plan(self, text, **kwargs):
         return advise(self.db, self.snapshot, text, **{**self.config, **kwargs})
 
+    def test_omen_price_and_budget(self):
+        kwargs = dict(goals=[dict(mod="Speed")], omens=["dextral_exaltation"] * 2,
+                      rates={"dextral_exaltation": "0.5"})
+        report = self.plan(bow("Rare", "Cold"), **kwargs)
+        code = "exalt+dextral_exaltation"
+        single, = [s for s in report["strategies"] if s["plan"] == [code]]
+        self.assertEqual(single["probability"], 1)
+        self.assertEqual(single["expected_cost"], 1.5)
+        self.assertEqual(single["budget_chance"]["lower"], 1)
+        self.assertIn("Omen of Dextral Exaltation", summary(report))
+        report = self.plan(bow("Rare", "Cold"), budget="1.49", **kwargs)
+        self.assertEqual(report["affordable"], ["exalt"])
+        with self.assertRaises(ValueError):
+            self.plan(bow(), omens=["unknown"])
+
+    def test_coronation_and_confirmation(self):
+        config = dict(goals=[dict(mod="Speed")], omens=["dextral_coronation"],
+                      rates=dict(regal="0.5", dextral_coronation=2), budget=4)
+        session, report = start(self.db, self.snapshot, bow("Magic", "Cold"), config)
+        code = "regal+dextral_coronation"
+        self.assertTrue(any(s["plan"] == [code] for s in report["strategies"]))
+        text = bow("Rare", "Cold\nSpeed")
+        with self.assertRaises(ValueError):
+            observe(self.db, session, text, "regal+sinistral_coronation")
+        observe(self.db, session, text)
+        with self.assertRaises(ValueError):
+            confirm_last(self.db, session, "regal+sinistral_coronation")
+        balance = confirm_last(self.db, session, code)
+        self.assertEqual(balance["confirmed"], {"regal": 1, "dextral_coronation": 1})
+        self.assertEqual(balance["remaining"], 1.5)
+
+    def test_unpriced_omen_and_cli_history(self):
+        import subprocess
+        import sys
+        session, _ = start(self.db, self.snapshot, bow("Rare", "Cold"), self.config)
+        report = observe(self.db, session, bow("Rare", "Cold\nSpeed"), "exalt+dextral_exaltation")
+        self.assertEqual(report["ledger"]["known_exalt"], 1)
+        self.assertIsNone(report["ledger"]["remaining"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "catalog.sqlite3"
+            with open_catalog(path) as db:
+                self.db.backup(db)
+            output = subprocess.check_output([sys.executable, "-m", "poe2craft", "--db",
+                                              str(path), "history", str(session)])
+            self.assertEqual(json.loads(output)["events"][-1]["action"], "exalt+dextral_exaltation")
+
     def test_exact_two_goals(self):
         report = self.plan(bow())
         routes = {tuple(s["plan"]): s for s in report["strategies"]}
@@ -122,7 +168,9 @@ class BowTests(unittest.TestCase):
         ui.mod.current(list(ui.mods).index("Speed"))
         ui.add()
         ui.preview()
+        ui.omens["dextral_exaltation"].set(True)
         ui.begin()
+        ui.omens["dextral_exaltation"].set(False)
         ui.watch.set(True)
         root.clipboard_clear()
         root.clipboard_append(bow("Magic", "Speed"))
@@ -133,6 +181,7 @@ class BowTests(unittest.TestCase):
         self.assertIn("inferred transmute", ui.output.get("1.0", "end"))
         ui.restore()
         self.assertFalse(ui.watch.get())
+        self.assertTrue(ui.omens["dextral_exaltation"].get())
         self.assertIn("Required goals met", ui.output.get("1.0", "end"))
 
 

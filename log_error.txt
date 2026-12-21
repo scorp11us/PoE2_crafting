@@ -111,3 +111,15 @@ Testy — zgodność 144 rekordów w porównywanych polach. Szczegóły w
 docs/alternative-sources.md. Wagi nadal nie mają niezależnego pomiaru.
 Dalej — sprawdzić informacje GGG i PoE2DB po odzyskaniu dostępu.
 Proxy odrzuciło połączenia do tych stron, wiki, Craft of Exile i Scout.
+
+2026-12-21 | CLI-013 | ROZWIĄZANE | Odczyt historii sesji
+Lokalna zmienna historii kursów przesłaniała funkcję odczytu sesji.
+Zmieniono nazwę importu. Test uruchamia polecenie history w osobnym
+procesie i sprawdza ostatnią potwierdzoną operację.
+
+2026-12-21 | PLAN-014 | ROZWIĄZANE | Remis planów z omenem i bez
+Różnica w ostatnich cyfrach obliczeń zmiennoprzecinkowych powodowała
+wybór dodatkowego omenu mimo tej samej szansy ukończenia planu.
+Ranking porównuje 12 cyfr znaczących i przy równych wynikach celów
+preferuje mniej omenów. Sprawdzono na examples/bow-omens.json.
+Na razie każdy wariant obejmuje maksymalnie jeden omen kierunkowy.

@@ -8,6 +8,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from .advisor import advise, summary
 from .bows import bow_list, SHORT
+from .omens import OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
 from .sessions import record_material, resume, confirm_last, history, ledger, observe, start
@@ -53,6 +54,12 @@ class Workbench:
             menu.add_cascade(label=label, menu=sub)
             for value in values:
                 sub.add_radiobutton(label=value.title(), variable=variable, value=value)
+        self.omens = {key: tk.BooleanVar() for key in OMENS}
+        submenu = tk.Menu(menu, tearoff=False)
+        menu.add_cascade(label="Advisor omens", menu=submenu)
+        for key, enabled in self.omens.items():
+            name = key.replace("_", " ").title()
+            submenu.add_checkbutton(label=f"{name} ({OMENS[key][1]})", variable=enabled)
         menu.add_command(label="Base details", command=lambda: self.run(self.details))
         menu.add_command(label="Currency index", command=lambda: self.show(
             "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog())))
@@ -114,7 +121,7 @@ class Workbench:
         button(bar, "History", self.log)
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=6)
-        self.action = combo(bar, ["Infer", *TRACKABLE], 17)
+        self.action = combo(bar, ["Infer", *TRACKABLE, *COMBINATIONS], 32)
         button(bar, "Record result", self.record)
         button(bar, "Confirm last", self.confirm)
         self.pin = tk.BooleanVar()
@@ -149,6 +156,8 @@ class Workbench:
         self.last = text
         self.replace(text)
         self.grade.set(config.get("grade", "standard"))
+        for key, enabled in self.omens.items():
+            enabled.set(key in (config.get("omens") or []))
         self.extra_rates = {k: v for k, v in (config.get("rates") or {}).items()
                             if k not in ("transmute", "augment", "regal", "exalt")}
         self.goals = config["goals"]
@@ -199,7 +208,8 @@ class Workbench:
         ttk.Label(popup, text="Exalted Orbs per unit. Leave unknown rates blank.").grid(
             row=0, columnspan=2, padx=10, pady=8)
         fields = {}
-        for key, name in TRACKABLE.items():
+        names = {key: key.replace("_", " ").title() for key in OMENS}
+        for key, name in (names | TRACKABLE).items():
             if key in ("transmute", "augment", "regal", "exalt"):
                 continue
             row = len(fields) + 1
@@ -253,9 +263,10 @@ class Workbench:
     def currency(self):
         if self.action.get() == "Infer":
             raise ValueError("Select a currency in the Record result row first")
-        side = self.side.get()
+        action, omen = COMBINATIONS.get(self.action.get(), (self.action.get(), None))
+        side = OMENS[omen][1] if omen else self.side.get()
         report = preview(self.db, self.snapshot, self.text.get("1.0", "end-1c"),
-                         self.action.get(), None if side == "either" else side)
+                         action, None if side == "either" else side)
         self.show(preview_summary(report))
 
     def blank(self):
@@ -280,6 +291,7 @@ class Workbench:
     def inputs(self):
         fields = {k: v.get().strip() for k, v in self.fields.items()}
         return self.text.get("1.0", "end-1c"), dict(
+            omens=[key for key, enabled in self.omens.items() if enabled.get()],
             goals=self.goals, grade=self.grade.get(), base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
             rates=self.extra_rates | {k.lower(): v for k, v in fields.items() if v})
 

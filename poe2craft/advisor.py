@@ -8,6 +8,7 @@ from .catalog import normal_pool
 from .bow_profile import PROFILE
 from .bows import DISPUTED
 from .currency import FLOORS, ROLLS, TRACKABLE
+from .omens import COMBINATIONS, OMENS, expand_prices, label as action_label, variants
 from .costs import _amount, _budget_probability
 
 SUPPORTED_CLASSES = {"Bows"}
@@ -87,7 +88,8 @@ def _evaluate(plan, pools, limits, required, present, prices, base, budget, goal
     steps = []
     for i, action in enumerate(plan):
         after = defaultdict(float)
-        free = limits[ROLLS[action][2]]
+        orb = action.split("+")[0]
+        free = limits[ROLLS[orb][2]]
         pool = pools[action]
         reached = hits = failed = 0.0
         for (prefixes, blocked, mask), mass in states.items():
@@ -153,7 +155,12 @@ def _evaluate(plan, pools, limits, required, present, prices, base, budget, goal
     return result
 
 
-def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard"):
+def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard", omens=None):
+    if omens is None:
+        omens = []
+    if not isinstance(omens, list) or any(not isinstance(o, str) or o not in OMENS for o in omens):
+        raise ValueError("Choose a list of supported directional omens")
+    omens = list(dict.fromkeys(omens))
     if grade not in ("standard", "greater", "perfect", "compare"):
         raise ValueError("Invalid currency grade")
     item, rows = prepare_item(db, snapshot, text)
@@ -163,12 +170,13 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         raise ValueError(" / ".join(item["issues"]))
     if rates is None:
         rates = {}
-    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys():
+    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys() - OMENS.keys():
         raise ValueError("Use action names for rates")
     prices = {k: _amount(v) for k, v in rates.items()}
     prices.setdefault("exalt", Fraction(1))
     if prices["exalt"] != 1 or not all(prices.values()):
         raise ValueError("Use positive rates in Exalted Orbs, exalt equals 1")
+    prices = expand_prices(prices)
     base = _amount(base_cost)
     funds = None if budget is None else _amount(budget)
     catalog = normal_pool(db, snapshot, item["base_id"], 2**63 - 1)
@@ -202,6 +210,8 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     source = db.execute("SELECT source FROM snapshots WHERE id=?", (snapshot,)).fetchone()[0]
     result["bow_profile"] = "1.0" if PROFILE in source else "reference"
     result["warnings"] = []
+    if omens:
+        result["warnings"].append("Comparing up to one directional omen per plan. Recheck after each roll.")
     if item["base"] in DISPUTED:
         result["warnings"].append("Conflicting base stats across exports. Check the displayed weapon.")
     if any(r["group_id"] == "CriticalStrikeChanceIncrease" and flag(r) for r in catalog):
@@ -223,6 +233,10 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             if row["min_item_level"] >= FLOORS[a]:
                 pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
         choices[bit].add((side, families))
+    for code, (orb, omen) in COMBINATIONS.items():
+        if omen in omens:
+            side = int(OMENS[omen][1] == "suffix")
+            pools[code] = {k: w for k, w in pools[orb].items() if k[0] == side}
     needed = [choices[1 << i] for i, g in enumerate(goals)
               if not g["met"] and g["priority"] == "required"]
     if not _fits(needed, dict(enumerate(limits["rare"])), frozenset()):
@@ -232,9 +246,10 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             continue
         for variant in (("standard", "greater", "perfect") if grade == "compare" else (grade,)):
             actions = plan if variant == "standard" else [variant + "_" + a for a in plan]
-            strategy = _evaluate(actions, pools, limits, required, present, prices, base, funds, goals)
-            if strategy and strategy["probability"]:
-                result["strategies"].append(strategy)
+            for route in variants(actions, omens):
+                strategy = _evaluate(route, pools, limits, required, present, prices, base, funds, goals)
+                if strategy and strategy["probability"]:
+                    result["strategies"].append(strategy)
     strategies = result["strategies"]
     if not strategies:
         return dict(result, status="blocked")
@@ -243,7 +258,13 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         def score(priority):
             return sum(p for p, goal in zip(strategy["joint_success"], goals)
                        if goal["priority"] == priority)
-        return (-strategy["probability"], -score("preferred"), -score("optional"),
+        # Equivalent draw orders can differ in their last floating-point bits.
+        # Compare significant digits so that very rare successes retain their scale.
+        def descending(value):
+            return -float(format(value, ".12g"))
+
+        return (descending(strategy["probability"]), descending(score("preferred")),
+                descending(score("optional")), sum(a in COMBINATIONS for a in strategy["plan"]),
                 strategy["steps_to_success"])
 
     strategies.sort(key=rank)
@@ -297,10 +318,21 @@ def summary(report):
             best = next(s for s in report["strategies"] if s["plan"] == report["affordable"])
             lines.append("Within remaining budget   " + " → ".join(best["plan"]))
     if report.get("affordable", True):
-        lines.append("Next for single-attempt success  •  " + ROLLS[best["plan"][0]][0])
+        lines.append("Next for single-attempt success  •  " + action_label(best["plan"][0]))
     for g, p in zip(report["goals"], best["next_goal_odds"]):
         if not g["met"]:
             lines.append(f"Next roll   {p:.5%}   {g['label']}")
+    if any("+" in s["plan"][0] for s in report["strategies"]):
+        lines.append("First-roll comparison (before budget limits)")
+        seen = set()
+        for strategy in report["strategies"]:
+            first = strategy["plan"][0]
+            if first in seen:
+                continue
+            seen.add(first)
+            odds = zip(report["goals"], strategy["next_goal_odds"])
+            chance = sum(p for g, p in odds if not g["met"] and g["priority"] == "required")
+            lines.append(f"{action_label(first)}   any missing required mod {chance:.5%}")
     for key, label in (("fastest", "Fewest expected rolls"), ("cheapest", "Lowest expected cost"),
                        ("best_budget", "Best budget lower bound")):
         if key in report:

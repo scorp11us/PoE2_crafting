@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 from .advisor import advise, summary as advisor_summary
-from .sessions import start, observe, history, ledger, record_material
+from .omens import COMBINATIONS
+from .sessions import start, observe, history as session_history, ledger, record_material
 from .analysis import ACTIONS, analyze_item
 from .bows import overview
 from .currency import TRACKABLE, catalog, preview, effects
@@ -172,7 +173,7 @@ def main():
     update_item = commands.add_parser("observe", help="Record a bow and recalculate plans")
     update_item.add_argument("session", type=int)
     update_item.add_argument("file", type=Path)
-    update_item.add_argument("--confirm", choices=TRACKABLE)
+    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS])
     material = commands.add_parser("spend", help="Log an additional expense without changing the item")
     material.add_argument("session", type=int)
     material.add_argument("name")
@@ -216,7 +217,7 @@ def main():
                                                  args.unit_exalt), indent=2))
                 return
             if args.command == "history":
-                print(json.dumps(dict(ledger=ledger(db, args.session), events=history(db, args.session)), indent=2))
+                print(json.dumps(dict(ledger=ledger(db, args.session), events=session_history(db, args.session)), indent=2))
                 return
             if args.command == "observe":
                 result = observe(db, args.session, args.file.read_text(encoding="utf-8-sig"), args.confirm)
@@ -226,7 +227,7 @@ def main():
                 snapshot = snapshot_info(db, args.snapshot)["id"]
                 text = args.file.read_text(encoding="utf-8-sig")
                 config = json.loads(args.config.read_text(encoding="utf-8-sig"))
-                if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost", "grade"}:
+                if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost", "grade", "omens"}:
                     raise ValueError("Expected goals and optional rates, budget and base_cost")
                 if args.start:
                     session, result = start(db, snapshot, text, config)

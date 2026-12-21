@@ -4,6 +4,7 @@ from collections import Counter
 import json
 from fractions import Fraction
 
+from .omens import COMBINATIONS, OMENS, expand_prices
 from .advisor import advise
 from .costs import _amount
 from .analysis import analyze_item
@@ -55,9 +56,11 @@ def observe(db, session, text, confirm=None):
         action = next((op["action"] for op in old["operation_preview"]
                        if op["result_rarity"] == new["rarity"]), None)
     if confirm is not None:
+        confirmed_code = confirm
+        confirm, omen = COMBINATIONS.get(confirm, (confirm, None))
         if confirm not in TRACKABLE:
             raise ValueError("Unknown currency")
-        view = preview(db, snapshot, previous["item_text"], confirm)
+        view = preview(db, snapshot, previous["item_text"], confirm, OMENS[omen][1] if omen else None)
         same = old["rarity"] == new["rarity"]
         def matches(row, value):
             return (row["mod_id"], row["tier"]) == value[:2]
@@ -81,7 +84,7 @@ def observe(db, session, text, confirm=None):
                 valid = added == [(*removed[0][:3], True)]
         if not valid:
             raise ValueError("Confirmed operation does not match the observed transition")
-        action = confirm
+        action = confirmed_code
     status = "confirmed" if confirm else "inferred" if action else "unknown"
     delta = dict(added=added, removed=removed, effects_changed=not unchanged)
     with db:
@@ -92,7 +95,8 @@ def observe(db, session, text, confirm=None):
 
 
 def _current(db, snapshot, text, config):
-    report = advise(db, snapshot, text, config["goals"], grade=config.get("grade", "standard"))
+    report = advise(db, snapshot, text, config["goals"], grade=config.get("grade", "standard"),
+                    omens=config.get("omens"))
     # Copies of an intermediate state have no known price.
     report.pop("cheapest", None)
     for strategy in report["strategies"]:
@@ -103,11 +107,11 @@ def _current(db, snapshot, text, config):
 def _balance(db, session, report, config):
     report["ledger"] = ledger(db, session)
     remaining = report["ledger"]["remaining"]
-    rates = {"exalt": 1, **(config.get("rates") or {})}
+    rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
     if remaining is not None and report["strategies"]:
         affordable = [s for s in report["strategies"]
                       if all(a in rates for a in s["plan"])
-                      and sum(_amount(rates[a]) for a in s["plan"]) <= Fraction(str(remaining))]
+                      and sum(rates[a] for a in s["plan"]) <= Fraction(str(remaining))]
         report["affordable"] = affordable[0]["plan"] if affordable else None
     return report
 
@@ -131,16 +135,17 @@ def ledger(db, session):
     if not row:
         raise ValueError("Unknown session")
     config = json.loads(row["config"])
-    rates = {"exalt": 1, **(config.get("rates") or {})}
+    rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
     spent = _amount(config.get("base_cost", 0))
     counts = Counter()
     pending = 0
     for event in history(db, session)[1:]:
         action = event["action"]
         if event["status"] == "confirmed":
-            counts[action] += 1
-            if action in rates:
-                spent += _amount(rates[action])
+            components = COMBINATIONS.get(action, (action,))
+            counts.update(components)
+            spent += sum(rates.get(k, 0) for k in components)
+            if all(k in rates for k in components):
                 continue
         pending += 1
     materials = [dict(m) for m in db.execute(
@@ -158,13 +163,15 @@ def ledger(db, session):
 
 
 def confirm_last(db, session, action):
-    if action in FLOORS and FLOORS[action]:
+    orb, omen = COMBINATIONS.get(action, (action, None))
+    if omen or FLOORS.get(orb):
         row = db.execute("SELECT snapshot FROM craft_sessions WHERE id=?", (session,)).fetchone()
         events = history(db, session)
         if not row or len(events) < 2 or not events[-1]["delta"].get("added"):
             raise ValueError("No inferred addition")
         added = events[-1]["delta"]["added"][0]
-        outcomes = preview(db, row[0], events[-2]["item_text"], action)["outcomes"]
+        outcomes = preview(db, row[0], events[-2]["item_text"], orb,
+                           OMENS[omen][1] if omen else None)["outcomes"]
         if not any((o["mod_id"], o["tier"]) == tuple(added[:2]) for o in outcomes):
             raise ValueError("Tier excluded by currency")
     with db:
@@ -172,7 +179,7 @@ def confirm_last(db, session, action):
             UPDATE craft_events SET status='confirmed', action=?
             WHERE session=? AND step=(SELECT max(step) FROM craft_events WHERE session=?)
               AND status='inferred' AND action=?
-        """, (action, session, session, PARENT.get(action, action)))
+        """, (action, session, session, PARENT.get(orb, orb)))
         if not cursor.rowcount:
             raise ValueError("Select the inferred currency for the latest step")
     return ledger(db, session)

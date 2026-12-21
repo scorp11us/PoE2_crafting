@@ -32,6 +32,7 @@ python -m poe2craft desktop
 python -m poe2craft bows --ilvl 82
 python -m poe2craft currencies
 python -m poe2craft advise examples/bow.txt examples/bow.json --summary
+python -m poe2craft advise examples/bow.txt examples/bow-omens.json --summary
 ```
 
 The optional desktop smoke test requires Tk and a dedicated display. Set POE_TEST_TK=1 only on a test desktop because the test replaces clipboard contents. See the [issue log](log_error.txt) for known limitations.

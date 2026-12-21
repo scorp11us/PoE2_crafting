@@ -1,0 +1,7 @@
+{
+  "goals": [{"mod": "IncreaseSocketedGemLevel", "tier": 1}],
+  "omens": ["dextral_exaltation", "sinistral_exaltation"],
+  "rates": {"dextral_exaltation": "2.5", "sinistral_exaltation": "1.5"},
+  "base_cost": 2,
+  "budget": 100
+}

@@ -31,3 +31,27 @@ Each transition uses the eligible tier weight divided by the total eligible weig
 The highest single-attempt probability is distinct from the lowest expected repeat cost or fewest expected operations. Repeat estimates assume independent identical replacements and no resale. See [budget bounds](economy.md). The budget ranking uses the lower bound. The next-action suggestion prioritizes single-attempt probability among fully affordable priced routes when a budget is known.
 
 The example uses synthetic item text and fictional prices. On 2026-12-21 the [Bows](https://poe2db.tw/us/Bows) and [Dualstring Bow](https://poe2db.tw/us/Dualstring_Bow) pages returned HTTP 403. No bow-specific field was verified against the live game. The reference export at b8aecd3 has no known game patch. See [issue log](../log_error.txt).
+
+## Directional omens in plans
+
+In **Advisor omens** select the omens available to you. Set their individual prices under **Other rates** in Exalted Orbs. **Preview omen** only affects the separate single-currency inspection. To compare in the CLI use the [synthetic example](../examples/bow-omens.json).
+
+```powershell
+python -m poe2craft advise examples/bow.txt examples/bow-omens.json --summary
+python -m poe2craft observe 1 next-bow.txt --confirm exalt+dextral_exaltation
+```
+
+Replace the example session ID and file with your saved session and next observation. In the desktop recording dropdown select the combination before recording or confirming the last inferred addition. Confirmation checks the side and eligible tier. It cannot prove the omen was used. The history counts the orb and omen separately. Avoid recording the same omen as a manual expense. Missing prices leave the remaining balance unknown.
+
+| Config key | Orb family | Side |
+|---|---|---|
+| sinistral_coronation | Regal | Prefix |
+| dextral_coronation | Regal | Suffix |
+| sinistral_exaltation | Exalted | Prefix |
+| dextral_exaltation | Exalted | Suffix |
+
+The planner compares each original plan with every placement of one enabled omen, across the selected grades. An omen filters only the affected draw and adds its price only when that step is used. A branch without eligible tiers stops before spending that step. This is a fixed-plan model. Each new observation starts a fresh comparison. Omen selections express availability for planning, not an inventory count. Repeated attempts assume equivalent supplies.
+
+The first-roll comparison sums chances of hitting any missing required goal on that roll among displayed routes. Overall success requires all required goals. Equal success and preference scores at 12 significant digits favor fewer omens before comparing expected operations. A directional roll can accelerate an early hit without improving the final success probability.
+
+Source checked 2026-12-21 — [PoE-Craft extras.json b8aecd3](https://github.com/YacineBedd/PoE-Craft/blob/b8aecd3/scraper/out/extras.json), fields forces, reqids and poe2dbDisabled. The live patch is unknown. The four combinations and three orb grades were checked against the existing single-roll preview. The estimates remain unverified in game.

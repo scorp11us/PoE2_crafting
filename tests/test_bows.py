@@ -95,6 +95,23 @@ class BowAudit(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.view(NORMAL, "transmute", "prefix")
 
+    def test_omen_plans_match_single_roll_preview(self):
+        for text, orb, omen in ((MAGIC, "regal", "coronation"), (RARE, "exalt", "exaltation")):
+            for side, direction, mod in (("prefix", "sinistral", "PhysicalDamage"),
+                                         ("suffix", "dextral", "IncreaseSocketedGemLevel")):
+                key = direction + "_" + omen
+                report = advise(self.db, self.snapshot, text, [dict(mod=mod, tier=1)],
+                                grade="compare", omens=[key])
+                for grade in ("", "greater_", "perfect_"):
+                    code = grade + orb + "+" + key
+                    route, = [s for s in report["strategies"] if s["plan"] == [code]]
+                    rows = self.view(text, grade + orb, side)["outcomes"]
+                    ids = report["goals"][0]["ids"]
+                    p = sum(r["probability"] for r in rows if r["tier"] == 1 and r["mod_id"] in ids)
+                    self.assertAlmostEqual(route["probability"], p, places=14)
+                self.assertTrue(all(sum("+" in a for a in s["plan"]) <= 1
+                                    for s in report["strategies"]))
+
     def test_advisor_and_session(self):
         config = dict(goals=[dict(mod="IncreaseSocketedGemLevel", tier=1)],
                       grade="compare", rates={"perfect_exalt": 8})
