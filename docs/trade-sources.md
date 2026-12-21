@@ -15,3 +15,9 @@ The [price checker description](https://www.poeoverlay.com/features/price-checke
 ## Interpreting a comparison
 
 Compare similar rolls within one league and currency. Separate asking prices from completed sales. Record sample size, observation time, price spread and the filters used before treating any estimate as comparable. A model trained on asking prices would estimate listing prices and would need separate validation against confirmed sales.
+
+## Manual asking-price samples
+
+Use one JSON file per observation time, league, currency and filter set. The user selects comparable items and records the actual filters applied. The program cannot verify comparability or detect mislabeled observations. Use local listing IDs and pseudonymous seller labels. Listing IDs must be unique. Seller labels are counted after trimming and case folding. Different labels need not represent independent people.
+
+Each listing has equal weight, so one seller can influence the median several times. Inclusive quartiles linearly interpolate sorted prices at zero-based positions (n − 1) × 0.25 and (n − 1) × 0.75. One offer provides only a median. An empty sample provides no prices. Confidence in market representativeness is low for any nonempty manual sample and unavailable otherwise. This label is qualitative. No sale price is inferred.

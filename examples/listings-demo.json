@@ -1,0 +1,13 @@
+{
+  "league": "Demo",
+  "currency": "Exalted Orb",
+  "observed_at": "2026-01-01T12:00Z",
+  "filters": "Rare Flexed Crossbow, iLvl 82+, physical DPS 524 to 640",
+  "selection": "cheapest",
+  "listings": [
+    {"id": "1", "seller": "A", "price": 10},
+    {"id": "2", "seller": "A", "price": 12},
+    {"id": "3", "seller": "B", "price": 14},
+    {"id": "4", "seller": "C", "price": 30}
+  ]
+}

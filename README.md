@@ -51,6 +51,16 @@ The default equipment profile uses current weapon values. Choose the most releva
 
 The [synthetic weapon example](examples/weapon-crossbow.txt) includes final properties before Item Level. Its physical DPS is (124 + 492) / 2 × 1.89 = 582.12. Displayed weapon DPS excludes reload downtime, critical damage and skill effects. Quality and local affixes are already reflected in those values. An estimate at 20% quality is shown separately where supported. The [short example](examples/flexed-crossbow.txt) deliberately omits weapon properties. Review `weapon.issues` in JSON for missing or inconsistent data. These warnings do not change the crafting pool.
 
+## Summarize comparable listings offline
+
+```powershell
+python -m poe2craft listings examples/listings-demo.json --summary
+```
+
+Copy the [synthetic example](examples/listings-demo.json) and replace its data with offers you manually selected using the Trade criteria. Keep one league, currency, UTC observation time and set of filters per file. Use unique listing IDs, consistent seller aliases and positive numeric prices. Set `selection` to `cheapest` for the low end of sorted results or `manual` for other selections.
+
+The command needs no catalog or network. Omit `--summary` for JSON. The [median and quartiles](docs/trade-sources.md#manual-asking-price-samples) describe asking prices only. The demo has four listings from three sellers and a median of 13 Exalted Orbs.
+
 ## Estimate odds and simulate a plan
 
 The following examples target a new T1 projectile skill level suffix on the sample crossbow. **These are estimates from an unverified export and an assumed selection rule.** See [weight evidence and limits](docs/item-sources.md#weight-evidence-and-limits).

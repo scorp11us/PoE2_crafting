@@ -11,6 +11,7 @@ from .catalog import normal_pool, snapshot_info
 from .costs import plan_cost, cost_summary
 from .database import open_catalog
 from .exchange import local_rates, parse_hour, rate_history, update_exchange
+from .listings import listing_report, listing_summary
 from .probability import odds, simulate
 from .reference import import_reference
 from .scout import scout_history, update_scout
@@ -142,7 +143,17 @@ def main():
     for command in (estimate, sim, cost):
         command.add_argument("--mod", required=command is not estimate, help="Exact modifier or group ID")
         command.add_argument("--tier", type=int, help="Exact catalog tier of the target")
+    listings = commands.add_parser("listings", help="Summarize manually collected asking prices offline")
+    listings.add_argument("file", type=Path)
+    listings.add_argument("--summary", action="store_true")
     args = parser.parse_args()
+    if args.command == "listings":
+        try:
+            report = listing_report(json.loads(args.file.read_text(encoding="utf-8-sig")))
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        print(listing_summary(report) if args.summary else json.dumps(report, indent=2))
+        return
     if args.command not in ("init", "import-reference", "exchange-update", "scout-update") and not args.db.is_file():
         parser.error("Database not found. Run import-reference first.")
     try:
