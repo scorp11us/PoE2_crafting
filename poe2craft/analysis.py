@@ -1,0 +1,221 @@
+"""Resolve copied equipment against one unverified ordinary-modifier snapshot."""
+
+from collections import Counter
+from dataclasses import asdict, replace
+from functools import lru_cache
+import re
+import sqlite3
+
+from .catalog import find_base, normal_pool
+from .items import Item, ModifierText, parse_item
+
+
+def _resolve_base(db, snapshot, item: Item):
+    name = item.base_text
+    if item.rarity == "magic":
+        # A magic item's single name can contain a prefix and/or suffix.
+        names = db.execute("SELECT DISTINCT name FROM bases WHERE snapshot_id=?", (snapshot,))
+        padded = f" {name.casefold()} "
+        matches = [r[0] for r in names if f" {r[0].casefold()} " in padded]
+        if matches:
+            width = max(map(len, matches))
+            longest = [s for s in matches if len(s) == width]
+            if len(longest) != 1:
+                raise ValueError(f"Ambiguous magic item base: {name}")
+            name = longest[0]
+    base = find_base(db, snapshot, name)
+    class_id = base["class_id"]
+    singular = db.execute(
+        "SELECT name FROM item_classes WHERE snapshot_id=? AND class_id=?",
+        (snapshot, class_id)
+    ).fetchone()[0]
+    class_name = re.sub(r"(_(?:str|dex|int))+$", "", class_id).replace("_", " ")
+    if item.item_class and item.item_class.casefold() not in {
+        class_name.casefold(), (singular or "").casefold()
+    }:
+        raise ValueError(f"Item Class {item.item_class!r} does not match {base['name']}")
+    return base
+
+
+_NUMBER = r"-?\d+(?:\.\d+)?"
+_ROLL = rf"({_NUMBER})(?:\(({_NUMBER})[-–—]({_NUMBER})\))?"
+
+
+@lru_cache(maxsize=1024)
+def _pattern(template):
+    # Escape literal stats, including plus signs, parentheses and percent signs.
+    parts = re.split(r"\{(\d+)\}", template)
+    pattern = "".join(_ROLL if i % 2 else re.escape(s) for i, s in enumerate(parts))
+    return re.compile(pattern, re.I), tuple(map(int, parts[1::2]))
+
+
+def _match(mod: ModifierText, row: dict):
+    if mod.kind != "plain" and mod.kind != row["affix"]:
+        return None
+    if mod.tier is not None and mod.tier != row["tier"]:
+        return None
+    if mod.name and row["tier_name"] and mod.name.casefold() != row["tier_name"].casefold():
+        return None
+    pattern, indices = _pattern(row["template"])
+    match = pattern.fullmatch(mod.text)
+    if not match or set(indices) != set(range(len(row["ranges"]))):
+        return None
+    values = {}
+    for i, index in enumerate(indices):
+        raw, lo, hi = match.groups()[3*i:3*i+3]
+        value = float(raw)
+        low, high = row["ranges"][index]
+        if not low <= value <= high or values.get(index, value) != value:
+            return None
+        if lo is not None and (float(lo), float(hi)) != (low, high):
+            return None
+        values[index] = value
+    return {
+        "mod_id": row["mod_id"], "affix": row["affix"], "tier": row["tier"],
+        "tier_name": row["tier_name"], "group": row["group_id"],
+        "values": [values[i] for i in range(len(values))],
+    }
+
+
+def _resolve_modifiers(item: Item, pool):
+    mods = item.modifiers
+    candidates = []
+    issues = []
+    multiline = [r for r in pool if "\n" in r["template"]]
+    for i, mod in enumerate(mods):
+        if mod.kind in ("implicit", "rune", "enchant"):
+            continue
+        if mod.kind == "plain":
+            # Never guess whether two plain stats are a hybrid or separate rolls.
+            for row in multiline:
+                size = row["template"].count("\n") + 1
+                chunk = mods[i:i+size]
+                if len(chunk) == size and all(m.kind == "plain" for m in chunk):
+                    joined = ModifierText("\n".join(m.text for m in chunk))
+                    if _match(joined, row):
+                        issues.append("Possible multi-line modifier. Copy with advanced details.")
+                        break
+        matches = [m for row in pool if (m := _match(mod, row)) is not None]
+        entry = {"input": asdict(mod), "matches": matches}
+        candidates.append(entry)
+        if not matches:
+            without_tier = replace(mod, tier=None)
+            alternatives = ([m for row in pool if (m := _match(without_tier, row)) is not None]
+                            if mod.tier is not None else [])
+            if alternatives:
+                entry["tier_conflicts"] = alternatives
+                tiers = sorted({m["tier"] for m in alternatives})
+                issues.append(f"Copied tier {mod.tier} conflicts with catalog {tiers}: {mod.text}")
+            else:
+                issues.append(f"No matching ordinary tier: {mod.text}")
+        elif len(matches) > 1:
+            issues.append(f"Ambiguous tier: {mod.text}")
+    return candidates, issues
+
+
+_SIDES = ("prefix", "suffix")
+_LIMIT = {"normal": 0, "magic": 1, "rare": 3}
+_ADJUSTMENT = re.compile(r"([+-]?\d+) (Prefix|Suffix) Modifiers? allowed", re.I)
+
+
+def _adjustments(item, base, issues):
+    changes = Counter()
+    seen = set()
+    for mod in item.modifiers:
+        if mod.kind not in ("implicit", "rune", "enchant"):
+            continue
+        for line in mod.text.splitlines():
+            match = _ADJUSTMENT.fullmatch(line)
+            if match:
+                side = match[2].lower()
+                changes[side] += int(match[1])
+                if mod.kind == "implicit":
+                    seen.add(side)
+            elif "modifier" in line.lower() and "allowed" in line.lower():
+                issues.append(f"Unsupported slot rule: {line}")
+    for implicit in base["implicits"]:
+        for side in re.findall(r"(Prefix|Suffix) Modifiers? allowed", implicit["text"], re.I):
+            if side.lower() not in seen:
+                issues.append(f"Missing base slot rule for {side}")
+    return changes
+
+
+def _slots(rarity, changes, counts):
+    if rarity == "normal":
+        return {side: -counts[side] for side in _SIDES}
+    return {side: max(0, _LIMIT[rarity] + changes[side]) - counts[side] for side in _SIDES}
+
+
+def _operations(item, changes, counts, remaining):
+    """Preview basic add-one operations using the target rarity's slot limits."""
+    actions = {
+        "normal": [("Orb of Transmutation", "magic")],
+        "magic": [("Orb of Augmentation", "magic"), ("Regal Orb", "rare")],
+        "rare": [("Exalted Orb", "rare")],
+    }
+    options = []
+    for currency, target in actions[item.rarity]:
+        slots = _slots(target, changes, counts)
+        tiers = [r for r in remaining if slots[r["affix"]] > 0]
+        if tiers:
+            options.append({
+                "currency": currency, "result_rarity": target,
+                "candidate_tiers": dict(Counter(r["affix"] for r in tiers)),
+                "unknown_weights": sum(r["weight"] is None for r in tiers),
+            })
+    return options
+
+
+def analyze_item(db: sqlite3.Connection, snapshot: int, text: str) -> dict:
+    item = parse_item(text)
+    base = _resolve_base(db, snapshot, item)
+    pool = normal_pool(db, snapshot, base["base_id"], item.item_level)
+    explicit, issues = _resolve_modifiers(item, pool)
+    changes = _adjustments(item, base, issues)
+    if item.rarity == "unique" or base["class_id"] == "Charms":
+        issues.append("Standard equipment limits are unsupported for this item")
+    if "Unidentified" in item.flags:
+        issues.append("Unidentified item")
+    if item.rarity in ("magic", "rare") and not explicit:
+        issues.append("No explicit modifiers found. Check the copied text.")
+
+    headers = Counter(mod.kind for mod in item.modifiers if mod.kind in _SIDES)
+    counts, blocked = Counter(), set()
+    for entry in explicit:
+        if len(entry["matches"]) != 1:
+            continue
+        match = entry["matches"][0]
+        families = {r[0] for r in db.execute(
+            "SELECT family FROM modifier_families WHERE snapshot_id=? AND mod_id=?",
+            (snapshot, match["mod_id"])
+        )}
+        if blocked & families:
+            issues.append(f"Conflicting modifier families: {sorted(blocked & families)}")
+        blocked.update(families)
+        counts[match["affix"]] += 1
+
+    slots = None
+    if not issues:
+        slots = _slots(item.rarity, changes, counts)
+        if min(slots.values()) < 0:
+            issues.append("More modifiers than available slots")
+            slots = None
+    operations = []
+    if item.flags:
+        issues.append("Standard operation preview disabled for flagged items")
+    if not issues:
+        remaining = normal_pool(db, snapshot, base["base_id"], item.item_level,
+                                blocked_families=tuple(sorted(blocked)))
+        operations = _operations(item, changes, counts, remaining)
+    return {
+        "snapshot_id": snapshot, "verification": "unverified",
+        "name": item.name, "rarity": item.rarity, "item_level": item.item_level,
+        "base": base["name"], "base_id": base["base_id"], "class_id": base["class_id"],
+        "flags": item.flags,
+        "additional_effects": [asdict(m) for m in item.modifiers
+                               if m.kind in ("implicit", "rune", "enchant")],
+        "explicit": explicit, "header_counts": {side: headers[side] for side in _SIDES},
+        "matched_counts": {side: counts[side] for side in _SIDES},
+        "open_slots": slots, "blocked_families": sorted(blocked),
+        "operation_preview": operations, "issues": issues,
+    }

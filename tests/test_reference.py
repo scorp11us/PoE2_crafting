@@ -5,6 +5,7 @@ import os
 import unittest
 from pathlib import Path
 
+from poe2craft.analysis import analyze_item
 from poe2craft.catalog import normal_pool, snapshot_info
 from poe2craft.database import open_catalog
 from poe2craft.reference import import_reference
@@ -12,6 +13,16 @@ from poe2craft.reference import import_reference
 
 @unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT for local data checks")
 class CrossbowTests(unittest.TestCase):
+    def test_example_with_imported_tiers(self):
+        sample = Path(__file__).resolve().parents[1] / "examples" / "flexed-crossbow.txt"
+        with open_catalog(":memory:") as db:
+            snapshot = import_reference(db, Path(os.environ["POE_CRAFT_OUT"]))
+            result = analyze_item(db, snapshot, sample.read_text(encoding="utf-8"))
+            self.assertEqual(result["issues"], [])
+            self.assertEqual(result["open_slots"], {"prefix": 1, "suffix": 2})
+            self.assertEqual(len(result["explicit"]), 3)
+            self.assertEqual(result["operation_preview"][0]["currency"], "Exalted Orb")
+
     def test_reference_crossbow(self):
         folder = Path(os.environ["POE_CRAFT_OUT"])
         mods = json.loads((folder / "mods.json").read_bytes())["normal"]

@@ -68,7 +68,14 @@ Założenia:
 ### 4. Źródła danych
 
 Główne źródło mechanik craftingu:
-POE2DB – https://poe2db.tw/
+PoE2DB – https://poe2db.tw/us/
+
+Zasady weryfikacji danych na wszystkich etapach projektu
+
+- Przy analizie każdej mechaniki sprawdzaj właściwe wpisy w PoE2DB. Wskazany serwis PoEDB (https://poedb.tw/us/) prowadzi osobny katalog dla PoE2. Nie przenoś reguł ani wartości z PoE1.
+- Craft of Exile (https://www.craftofexile.com/) wykorzystuj pomocniczo w trybie PoE2. Stosuj wyłącznie informacje potwierdzone dla tej samej wersji gry i tych samych warunków w PoE2DB lub w oficjalnych danych GGG.
+- Przy weryfikacji zapisuj link, datę, wersję gry, jeśli jest znana, oraz zakres potwierdzonych danych. Zgodność jednego pola nie potwierdza całego rekordu.
+- Dane z PoE-Craft pozostają materiałem referencyjnym. Rozbieżności i brakujące wagi oznaczaj jako niezweryfikowane. Nie przedstawiaj opartych na nich szans jako pewnych.
 
 Zastosowanie:
 - baza modów;
