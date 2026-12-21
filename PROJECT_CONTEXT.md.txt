@@ -1,0 +1,255 @@
+# PoE2 Crafting Analyzer
+## Główny kontekst projektu
+
+### 1. Cel projektu
+
+Stworzenie zaawansowanej aplikacji desktopowej dla Windows, przeznaczonej do analizy, symulacji i optymalizacji craftingu w Path of Exile 2.
+
+Nie chcemy tworzyć kolejnego prostego kalkulatora craftingu.
+
+Naszym celem jest inteligentny Crafting Advisor, który:
+- analizuje przedmioty;
+- rozpoznaje ich modyfikatory;
+- zna ograniczenia craftingu;
+- oblicza prawdopodobieństwa;
+- symuluje kolejne operacje;
+- porównuje alternatywne ścieżki craftingu;
+- oblicza koszty i ryzyko;
+- analizuje rynek;
+- szacuje wartość przedmiotów;
+- rekomenduje najbardziej opłacalne rozwiązania.
+
+Docelowo program ma obsługiwać wszystkie kategorie przedmiotów PoE2.
+
+### 2. Uzgodnione funkcje
+
+Tryby pracy:
+- Crafting Advisor
+- Crafting Simulator
+
+Zakres:
+- wszystkie przedmioty;
+- wszystkie istotne mechaniki craftingu;
+- prefixy i suffixy;
+- tiery i wagi modów;
+- ograniczenia mod groups;
+- waluty, essencje, omeny i pozostałe mechaniki;
+- symulacje Monte Carlo;
+- analiza kosztów i prawdopodobieństw.
+
+Język aplikacji: angielski.
+
+Rynek:
+- automatyczne pobieranie dostępnych danych;
+- planowane sprawdzanie źródeł co 5 minut;
+- historia cen;
+- mediany i zakresy cen;
+- analiza opłacalności craftingu;
+- wycena rzadkich przedmiotów.
+
+### 3. Architektura
+
+Preferowana technologia:
+
+- Tauri 2 – aplikacja desktopowa.
+- React + TypeScript – interfejs.
+- Python + FastAPI – silnik obliczeniowy.
+- SQLite – lokalna baza danych.
+- Git – kontrola wersji.
+
+Python powinien być dostarczany razem z aplikacją, np. jako spakowany backend uruchamiany przez Tauri sidecar.
+
+Założenia:
+- lokalne działanie silnika craftingu;
+- brak konieczności stałego połączenia z internetem przy symulacjach;
+- internet potrzebny do aktualizacji danych i analizowania rynku;
+- aplikacja przeznaczona początkowo do prywatnego użytku na Windows.
+
+### 4. Źródła danych
+
+Główne źródło mechanik craftingu:
+POE2DB – https://poe2db.tw/
+
+Zastosowanie:
+- baza modów;
+- tiery;
+- wagi;
+- wymagania poziomu przedmiotu;
+- typy baz;
+- mechaniki craftingu;
+- ograniczenia i zależności.
+
+Dodatkowo:
+- dane gry i istniejące projekty open source;
+- poe.ninja – ceny walut i obsługiwanych kategorii;
+- oficjalne PoE2 Trade – porównywanie ofert rynkowych.
+
+Ważne:
+Przed automatycznym wykorzystaniem danych trzeba sprawdzić licencje, warunki dostępu i ograniczenia źródeł.
+
+Nie wolno zakładać, że wszystkie dane dostępne na stronach można dowolnie kopiować.
+
+### 5. Wycena rare itemów
+
+Jeden z najważniejszych modułów.
+
+Nie chcemy wyceniać rzadkich przedmiotów wyłącznie na podstawie sumy modów.
+
+Program powinien:
+1. Rozpoznać przedmiot.
+2. Przeanalizować jego mody.
+3. Zbudować kryteria wyszukiwania podobnych przedmiotów.
+4. Porównać dostępne oferty.
+5. Analizować ceny i różnice w modach.
+6. Oszacować realną wartość sprzedażową.
+7. Uwzględnić aktualną sytuację rynkową.
+
+Oficjalny Trade:
+https://www.pathofexile.com/trade2
+
+Ważne ograniczenie:
+Nie zakładamy automatycznego wykorzystywania nieudokumentowanych endpointów Trade. Należy znaleźć zgodny z zasadami GGG sposób dostępu do danych.
+
+Jeśli pełna automatyzacja nie będzie możliwa, aplikacja powinna generować zapytania i linki do oficjalnej wyszukiwarki.
+
+### 6. Projekt referencyjny z GitHuba
+
+Do analizy wybrano:
+
+PoE-Craft:
+https://github.com/YacineBedd/PoE-Craft
+
+Projekt zawiera rozwiązania, które mogą być przydatne:
+- bazę modów opartą na PoE2DB;
+- obliczanie prawdopodobieństw;
+- Expected Cost;
+- Strict Model;
+- Craft Graph;
+- Craft Emulator;
+- Monte Carlo.
+
+Uzgodniono, że nie będziemy bezmyślnie kopiować całej aplikacji.
+
+Najpierw należy przeprowadzić audyt:
+- architektury;
+- algorytmów;
+- modeli matematycznych;
+- testów;
+- importera danych;
+- zależności;
+- licencji.
+
+Dopiero po audycie podejmiemy decyzję, które rozwiązania zaadaptować.
+
+Repozytorium powinno znajdować się w osobnym katalogu:
+reference/PoE-Craft
+
+### 7. Wstępny projekt aplikacji
+
+Wcześniej przygotowano pierwszy pakiet projektu:
+
+poe2-crafting-analyzer-foundation.zip
+
+Link:
+sandbox:/mnt/data/poe2-crafting-analyzer-foundation.zip
+
+Zawiera 30 plików:
+- React + TypeScript + Vite;
+- Python + FastAPI;
+- importer danych;
+- podstawowe testy;
+- dokumentację;
+- Docker Compose;
+- PostgreSQL i Redis w pierwotnej architekturze.
+
+UWAGA:
+To szkielet projektu, a nie gotowa aplikacja. W nowej architekturze należy rozważyć migrację PostgreSQL i Redis do SQLite oraz dodanie Tauri 2.
+
+### 8. Zasady działania aplikacji
+
+Program ma być narzędziem analitycznym.
+
+Nie powinien:
+- automatyzować rozgrywki;
+- wykonywać craftingu w grze;
+- automatyzować handlu;
+- ingerować w pamięć procesu gry;
+- wykonywać działań za użytkownika.
+
+### 9. Przykład docelowego działania
+
+Użytkownik wkleja przedmiot i określa cel.
+
+Przykład:
+Dragon Core Flexed Crossbow.
+
+Cel:
+- Lightning Grenade;
+- wysoki physical damage;
+- bonusy do poziomu umiejętności ataku;
+- attack speed;
+- maksymalizacja wartości sprzedażowej.
+
+Program:
+1. Rozpoznaje bazę i istniejące mody.
+2. Sprawdza możliwe operacje.
+3. Wylicza dostępne pule modów.
+4. Oblicza prawdopodobieństwa.
+5. Porównuje ścieżki craftingu.
+6. Symuluje koszty i ryzyko.
+7. Pobiera dostępne dane rynkowe.
+8. Ocenia opłacalność.
+9. Rekomenduje najlepszą strategię.
+
+### 10. Podział odpowiedzialności
+
+ChatGPT:
+- architektura;
+- analiza mechanik PoE2;
+- projektowanie algorytmów;
+- wymagania;
+- kontrola poprawności;
+- planowanie kolejnych etapów.
+
+Codex:
+- praca na lokalnych plikach;
+- implementacja;
+- refaktoryzacja;
+- uruchamianie testów;
+- debugowanie;
+- budowanie aplikacji.
+
+Użytkownik:
+- zatwierdzanie decyzji;
+- testowanie aplikacji;
+- dostarczanie informacji zwrotnych.
+
+### 11. Zasady pracy
+
+- Nie przepisuj całego projektu bez potrzeby.
+- Nie usuwaj działających modułów bez uzasadnienia.
+- Każda istotna zmiana powinna mieć testy.
+- Korzystaj z Git.
+- Nie traktuj niezweryfikowanych prawdopodobieństw jako pewnych.
+- Rozdzielaj dane źródłowe od własnych obliczeń.
+- Każda wycena powinna wskazywać poziom wiarygodności.
+- Projektuj modułowo, aby aktualizacje PoE2 nie wymagały przebudowy całej aplikacji.
+
+### 12. Pierwsze zadanie
+
+Przeprowadź audyt obecnego katalogu projektu oraz repozytorium referencyjnego PoE-Craft.
+
+Nie rozpoczynaj implementacji.
+
+Przygotuj raport zawierający:
+1. Stan obecnego projektu.
+2. Architekturę PoE-Craft.
+3. Możliwe do wykorzystania algorytmy.
+4. Analizę modeli matematycznych.
+5. Analizę importerów danych.
+6. Problemy i ryzyka.
+7. Proponowaną architekturę docelową.
+8. Plan migracji do Tauri 2.
+9. Kolejność implementacji modułów.
+
+Przedstaw raport do zatwierdzenia.
