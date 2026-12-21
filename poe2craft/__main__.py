@@ -7,8 +7,10 @@ import sys
 from pathlib import Path
 
 from .advisor import advise, summary as advisor_summary
-from .sessions import start, observe, history, ledger
+from .sessions import start, observe, history, ledger, record_material
 from .analysis import ACTIONS, analyze_item
+from .bows import overview
+from .currency import TRACKABLE, catalog, preview, effects
 from .catalog import normal_pool, snapshot_info
 from .costs import plan_cost, cost_summary
 from .database import open_catalog
@@ -148,6 +150,15 @@ def main():
     listings = commands.add_parser("listings", help="Summarize manually collected asking prices offline")
     listings.add_argument("file", type=Path)
     listings.add_argument("--summary", action="store_true")
+    commands.add_parser("currencies", help="List currency coverage")
+    bows = commands.add_parser("bows", help="Compare bow bases")
+    bows.add_argument("--ilvl", type=int, default=82)
+    materials = commands.add_parser("effects", help="Inspect bow essences and alloys")
+    materials.add_argument("file", type=Path)
+    currency = commands.add_parser("currency", help="Preview a single currency on a bow")
+    currency.add_argument("file", type=Path)
+    currency.add_argument("--action", required=True, choices=TRACKABLE)
+    currency.add_argument("--side", choices=["prefix", "suffix"], help="Directional omen")
     commands.add_parser("desktop", help="Open the local bow workbench")
     advisor = commands.add_parser("advise", help="Compare bow crafting plans")
     advisor.add_argument("file", type=Path)
@@ -157,10 +168,18 @@ def main():
     update_item = commands.add_parser("observe", help="Record a bow and recalculate plans")
     update_item.add_argument("session", type=int)
     update_item.add_argument("file", type=Path)
-    update_item.add_argument("--confirm", choices=ACTIONS)
+    update_item.add_argument("--confirm", choices=TRACKABLE)
+    material = commands.add_parser("spend", help="Log an additional expense without changing the item")
+    material.add_argument("session", type=int)
+    material.add_argument("name")
+    material.add_argument("--quantity", type=int, default=1)
+    material.add_argument("--unit-exalt")
     log = commands.add_parser("history")
     log.add_argument("session", type=int)
     args = parser.parse_args()
+    if args.command == "currencies":
+        print(json.dumps(list(catalog()), indent=2))
+        return
     if args.command == "listings":
         try:
             report = listing_report(json.loads(args.file.read_text(encoding="utf-8-sig")))
@@ -172,9 +191,25 @@ def main():
         parser.error("Database not found. Run import-reference first.")
     try:
         with open_catalog(args.db) as db:
+            if args.command == "bows":
+                print(json.dumps(list(overview(db, snapshot_info(db)["id"], args.ilvl)), indent=2))
+                return
+            if args.command == "effects":
+                print(json.dumps(effects(db, snapshot_info(db)["id"],
+                                         args.file.read_text(encoding="utf-8-sig")), indent=2))
+                return
+            if args.command == "currency":
+                print(json.dumps(preview(db, snapshot_info(db)["id"],
+                                         args.file.read_text(encoding="utf-8-sig"),
+                                         args.action, args.side), indent=2))
+                return
             if args.command == "desktop":
                 from .desktop import launch
                 launch(db)
+                return
+            if args.command == "spend":
+                print(json.dumps(record_material(db, args.session, args.name, args.quantity,
+                                                 args.unit_exalt), indent=2))
                 return
             if args.command == "history":
                 print(json.dumps(dict(ledger=ledger(db, args.session), events=history(db, args.session)), indent=2))
@@ -187,7 +222,7 @@ def main():
                 snapshot = snapshot_info(db)["id"]
                 text = args.file.read_text(encoding="utf-8-sig")
                 config = json.loads(args.config.read_text(encoding="utf-8-sig"))
-                if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost"}:
+                if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost", "grade"}:
                     raise ValueError("Expected goals and optional rates, budget and base_cost")
                 if args.start:
                     session, result = start(db, snapshot, text, config)

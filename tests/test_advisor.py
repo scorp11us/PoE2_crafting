@@ -79,6 +79,17 @@ class BowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan(bow().replace("Bows", "Crossbows"))
 
+    def test_additional_expenses(self):
+        from poe2craft.sessions import record_material
+        session, _ = start(self.db, self.snapshot, bow(), self.config)
+        result = record_material(self.db, session, "Blacksmith's Whetstone", 3, "0.1")
+        self.assertEqual(result["remaining"], 1.7)
+        for name, quantity in (("Vaal Orb", 1), ("Chaos Orb", 0), ("Divine Orb", -1)):
+            with self.assertRaises(ValueError):
+                record_material(self.db, session, name, quantity)
+        self.assertEqual(len(history(self.db, session)), 1)
+        self.assertIsNone(record_material(self.db, session, "Artificer's Orb", 1)["remaining"])
+
     def test_session(self):
         session, _ = start(self.db, self.snapshot, bow(), self.config)
         magic = bow("Magic", "Damage 8")

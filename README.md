@@ -1,6 +1,6 @@
 # PoE2 Crafting Analyzer
 
-The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models four basic currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. A first desktop workbench is available for non-unique bows.
+The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models ordinary crafting plus graded bow currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. A first desktop workbench is available for non-unique bows.
 
 ## Run locally
 
@@ -21,10 +21,14 @@ By default the database is `poe2.sqlite3` in the working directory. Supply `--db
 
 ## Bow crafting advisor
 
+**Reimport after updating** to create a v3 snapshot. Include the optional extras.json beside bases.json and mods.json for bow essence and alloy effects. Existing sessions keep their original snapshot. The [bow and currency audit](docs/bow-audit.md) explains the 36 variants, supported operations and data conflicts.
+
 After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or compare the synthetic example offline.
 
 ```powershell
 python -m poe2craft desktop
+python -m poe2craft bows --ilvl 82
+python -m poe2craft currencies
 python -m poe2craft advise examples/bow.txt examples/bow.json --summary
 ```
 

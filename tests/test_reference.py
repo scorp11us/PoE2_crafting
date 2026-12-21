@@ -96,7 +96,12 @@ class CrossbowTests(unittest.TestCase):
             snapshot = import_reference(db, folder)
             self.assertEqual(import_reference(db, folder), snapshot)
             info = snapshot_info(db)
-            self.assertEqual(info["bases"], sum(len(c["bases"]) for c in bases.values()))
+            raw = {b["metadata"] for c in bases.values() for b in c["bases"]}
+            stored = {r[0] for r in db.execute("SELECT base_id FROM bases WHERE snapshot_id=?", (snapshot,))}
+            self.assertTrue(raw <= stored)
+            self.assertEqual(info["bases"], len(stored))
+            self.assertEqual({key.split("/")[-1] for key in stored - raw},
+                             {"FourBowVerisium2b", "FourBow10Endgame", "FourBow12Endgame"})
             self.assertEqual(info["tiers"], sum(len(m["tiers"]) for m in mods))
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])

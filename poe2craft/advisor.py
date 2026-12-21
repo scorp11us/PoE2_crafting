@@ -5,6 +5,8 @@ from fractions import Fraction
 
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
+from .bows import DISPUTED
+from .currency import FLOORS, ROLLS, TRACKABLE
 from .costs import _amount, _budget_probability
 
 SUPPORTED_CLASSES = {"Bows"}
@@ -71,9 +73,9 @@ def _paths(rarity, free):
             yield [action, *tail]
 
 
-def _evaluate(plan, pool, limits, required, present, prices, base, budget, goals):
+def _evaluate(plan, pools, limits, required, present, prices, base, budget, goals):
     # States share the same future when slot counts, excluded families and goals agree.
-    targets = [key for key in pool if key[2] & required]
+    targets = {key for a in plan for key in pools[a] if key[2] & required}
     states = {(0, frozenset(), present): 1.0}
     successes, misses = [], defaultdict(float)
     total_cost = base
@@ -84,7 +86,8 @@ def _evaluate(plan, pool, limits, required, present, prices, base, budget, goals
     steps = []
     for i, action in enumerate(plan):
         after = defaultdict(float)
-        free = limits[ACTIONS[action][2]]
+        free = limits[ROLLS[action][2]]
+        pool = pools[action]
         reached = hits = failed = 0.0
         for (prefixes, blocked, mask), mass in states.items():
             available = (free[0] > prefixes, free[1] > i - prefixes)
@@ -149,7 +152,9 @@ def _evaluate(plan, pool, limits, required, present, prices, base, budget, goals
     return result
 
 
-def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None):
+def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard"):
+    if grade not in ("standard", "greater", "perfect", "compare"):
+        raise ValueError("Invalid currency grade")
     item, rows = prepare_item(db, snapshot, text)
     if item["class_id"] not in SUPPORTED_CLASSES or "unique" in item["base_id"].lower() or item["rarity"] == "unique":
         raise ValueError("Choose a non-unique bow")
@@ -157,7 +162,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None)
         raise ValueError(" / ".join(item["issues"]))
     if rates is None:
         rates = {}
-    if not isinstance(rates, dict) or set(rates) - ACTIONS.keys():
+    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys():
         raise ValueError("Use action names for rates")
     prices = {k: _amount(v) for k, v in rates.items()}
     prices.setdefault("exalt", Fraction(1))
@@ -193,11 +198,17 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None)
     for i, goal in enumerate(goals):
         goal["met"] = bool(present & (1 << i))
     result = dict(item=item, goals=goals, minimum_ilvl=minimum, verification="unverified", strategies=[])
+    result["warnings"] = []
+    if item["base"] in DISPUTED:
+        result["warnings"].append("Conflicting base stats across exports. Check the displayed weapon.")
+    if any(r["group_id"] == "CriticalStrikeChanceIncrease" and flag(r) for r in catalog):
+        result["warnings"].append("Critical chance differs across exports (flat vs increased). "
+                                  "Verify this target before spending currency.")
     if present & required == required:
         return dict(result, status="complete")
     limits = {r: tuple(slots(r, item["slot_adjustments"], item["matched_counts"]).values())
               for r in ("magic", "rare")}
-    pool = {}
+    pools = {a: {} for a in ROLLS}
     choices = defaultdict(set)
     for row in rows:
         bit = flag(row)
@@ -205,7 +216,9 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None)
         families = frozenset(row["families"])
         key = side, families, bit
         weight = row["weight"]
-        pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
+        for a, pool in pools.items():
+            if row["min_item_level"] >= FLOORS[a]:
+                pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
         choices[bit].add((side, families))
     needed = [choices[1 << i] for i, g in enumerate(goals)
               if not g["met"] and g["priority"] == "required"]
@@ -214,9 +227,11 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None)
     for plan in _paths(item["rarity"], {r: sum(v) for r, v in limits.items()}):
         if len(plan) < len(needed):
             continue
-        strategy = _evaluate(plan, pool, limits, required, present, prices, base, funds, goals)
-        if strategy and strategy["probability"]:
-            result["strategies"].append(strategy)
+        for variant in (("standard", "greater", "perfect") if grade == "compare" else (grade,)):
+            actions = plan if variant == "standard" else [variant + "_" + a for a in plan]
+            strategy = _evaluate(actions, pools, limits, required, present, prices, base, funds, goals)
+            if strategy and strategy["probability"]:
+                result["strategies"].append(strategy)
     strategies = result["strategies"]
     if not strategies:
         return dict(result, status="blocked")
@@ -245,6 +260,7 @@ def summary(report):
     item = report["item"]
     lines = [f"{item['base']}  /  {item['rarity'].title()}  /  iLvl {item['item_level']}",
              "Unverified catalog and draw model. Estimates only."]
+    lines.extend(report["warnings"])
     for entry in item["explicit"]:
         m = entry["matches"][0]
         lines.append(f"{m['affix'].title()} T{m['tier']}  " + entry["input"]["text"].replace("\n", " / "))
@@ -277,7 +293,7 @@ def summary(report):
             best = next(s for s in report["strategies"] if s["plan"] == report["affordable"])
             lines.append("Within remaining budget   " + " → ".join(best["plan"]))
     if report.get("affordable", True):
-        lines.append("Next for single-attempt success  •  " + ACTIONS[best["plan"][0]][0])
+        lines.append("Next for single-attempt success  •  " + ROLLS[best["plan"][0]][0])
     for g, p in zip(report["goals"], best["next_goal_odds"]):
         if not g["met"]:
             lines.append(f"Next roll   {p:.5%}   {g['label']}")

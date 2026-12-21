@@ -75,3 +75,29 @@ Objaw — NameError dla Counter przy odczycie surowych wag.
 Działania — dodano import w tests/test_advisor.py.
 Weryfikacja — test dwóch Exalted Orb porównał obie kolejności trafienia
 celów z niezależnym wyliczeniem na podstawie mods.json i przeszedł.
+
+2026-12-21 | BOW-009 | OTWARTE | Niespójność danych łuków
+Objaw — dla 8 z 33 wspólnych identyfikatorów źródła podają różne parametry.
+Greatbow i Double Limb Bow mają zamienione nazwy względem ID. Sześć tierów
+trafienia krytycznego różni się mechaniką. W czterech tierach dodatkowych
+strzał występują różne opisy tych samych zakresów.
+Wpływ — zgodność rachunków nie potwierdza rzeczywistych szans w grze.
+Działania — dodano ostrzeżenia, obsługę obu opisów strzał i trzy brakujące
+warianty. Szczegóły w docs/bow-comparison.md i docs/bow-audit.md.
+Dalej — sprawdzić właściwości i wagi na wspólnym patchu. PoE2DB ponownie
+niedostępne, tym razem błąd HTTP 403 połączenia przez proxy.
+
+2026-12-21 | CUR-010 | OTWARTE | Zakres walut
+Objaw — indeks walut i opisy efektów nie zawierają pełnych reguł losowań.
+Wpływ — 12 wariantów obsługuje doradca. Dalsze 7 ma osobny podgląd.
+Pozostałe wpisy służą do ewidencji kosztów lub odczytu efektów.
+Działania — rozdzielono tryby, pominięto Vaal i nie przyjęto fikcyjnych wag.
+Dalej — potwierdzić reguły i dostępność na aktualnym patchu, szczególnie
+dla esencji, omenów, kości i stopów. Dodać sprawdzone reguły do planowania.
+
+2026-12-21 | TEST-011 | ROZWIĄZANE | Testy po rozszerzeniu katalogu
+Objaw — test wymagał identycznej liczby baz w źródle i po imporcie.
+Przykład czterech modów dawał niejednoznaczny tier obrażeń fizycznych.
+Działania — porównano wszystkie oryginalne ID i dokładnie trzy dodatkowe.
+Dodano jawny nagłówek tieru w przykładzie testowym.
+Weryfikacja — testy porównania baz i podglądu walut przeszły.

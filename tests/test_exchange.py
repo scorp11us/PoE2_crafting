@@ -37,7 +37,7 @@ class ExchangeTests(unittest.TestCase):
             db.close()
             with open_catalog(path) as upgraded:
                 self.assertEqual(upgraded.execute("SELECT source FROM snapshots").fetchone()[0], "old")
-                self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 4)
+                self.assertEqual(upgraded.execute("PRAGMA user_version").fetchone()[0], 6)
                 self.assertEqual(update_exchange(upgraded, HOUR, file=DEMO)["pairs_by_league"], {"Demo": 4})
 
     def test_file_import_is_isolated_and_idempotent(self):

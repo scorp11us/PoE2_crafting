@@ -6,7 +6,8 @@ from fractions import Fraction
 
 from .advisor import advise
 from .costs import _amount
-from .analysis import ACTIONS, analyze_item
+from .analysis import analyze_item
+from .currency import FLOORS, PARENT, CHAOS, TRACKABLE, preview, catalog
 
 
 def history(db, session):
@@ -53,8 +54,34 @@ def observe(db, session, text, confirm=None):
     if unchanged and len(added) == 1 and not removed and not added[0][-1]:
         action = next((op["action"] for op in old["operation_preview"]
                        if op["result_rarity"] == new["rarity"]), None)
-    if confirm is not None and (confirm not in ACTIONS or confirm != action):
-        raise ValueError("Confirmed operation does not match the observed transition")
+    if confirm is not None:
+        if confirm not in TRACKABLE:
+            raise ValueError("Unknown currency")
+        view = preview(db, snapshot, previous["item_text"], confirm)
+        same = old["rarity"] == new["rarity"]
+        def matches(row, value):
+            return (row["mod_id"], row["tier"]) == value[:2]
+
+        valid = False
+        if confirm in PARENT:
+            valid = PARENT[confirm] == action and any(matches(r, added[0]) for r in view["outcomes"])
+        elif unchanged and confirm == "alchemy":
+            valid = new["rarity"] == "rare" and len(after) == 4 and not any(m[-1] for m in after)
+        elif unchanged and same and confirm == "divine":
+            valid = ({m[:2] for m in before} == {m[:2] for m in after}
+                     and not any(m[-1] for m in removed + added))
+        elif unchanged and same and len(removed) == 1 and not removed[0][-1]:
+            if confirm == "annul":
+                valid = not added
+            elif confirm in CHAOS and len(added) == 1 and not added[0][-1]:
+                valid = any(matches(b["selected"], removed[0]) and
+                            any(matches(r, added[0]) for r in b["replacement"])
+                            for b in view["branches"])
+            elif confirm == "fracture":
+                valid = added == [(*removed[0][:3], True)]
+        if not valid:
+            raise ValueError("Confirmed operation does not match the observed transition")
+        action = confirm
     status = "confirmed" if confirm else "inferred" if action else "unknown"
     delta = dict(added=added, removed=removed, effects_changed=not unchanged)
     with db:
@@ -65,7 +92,7 @@ def observe(db, session, text, confirm=None):
 
 
 def _current(db, snapshot, text, config):
-    report = advise(db, snapshot, text, config["goals"])
+    report = advise(db, snapshot, text, config["goals"], grade=config.get("grade", "standard"))
     # Copies of an intermediate state have no known price.
     report.pop("cheapest", None)
     for strategy in report["strategies"]:
@@ -92,7 +119,7 @@ def resume(db, session):
     event = history(db, session)[-1]
     config = json.loads(row["config"])
     text = event["item_text"]
-    if event["step"]:
+    if event["step"] or ledger(db, session)["materials"]:
         report = _balance(db, session, _current(db, row["snapshot"], text, config), config)
     else:
         report = advise(db, row["snapshot"], text, **config)
@@ -116,20 +143,52 @@ def ledger(db, session):
                 spent += _amount(rates[action])
                 continue
         pending += 1
+    materials = [dict(m) for m in db.execute(
+        "SELECT * FROM craft_materials WHERE session=? ORDER BY id", (session,))]
+    for m in materials:
+        if m["unit_exalt"] is None:
+            pending += 1
+        else:
+            spent += m["quantity"] * _amount(m["unit_exalt"])
     remaining = None
     if not pending and config.get("budget") is not None:
         remaining = float(_amount(config["budget"]) - spent)
-    return dict(confirmed=dict(counts), pending=pending, known_exalt=float(spent),
+    return dict(confirmed=dict(counts), materials=materials, pending=pending, known_exalt=float(spent),
                 remaining=remaining)
 
 
 def confirm_last(db, session, action):
+    if action in FLOORS and FLOORS[action]:
+        row = db.execute("SELECT snapshot FROM craft_sessions WHERE id=?", (session,)).fetchone()
+        events = history(db, session)
+        if not row or len(events) < 2 or not events[-1]["delta"].get("added"):
+            raise ValueError("No inferred addition")
+        added = events[-1]["delta"]["added"][0]
+        outcomes = preview(db, row[0], events[-2]["item_text"], action)["outcomes"]
+        if not any((o["mod_id"], o["tier"]) == tuple(added[:2]) for o in outcomes):
+            raise ValueError("Tier excluded by currency")
     with db:
         cursor = db.execute("""
-            UPDATE craft_events SET status='confirmed'
+            UPDATE craft_events SET status='confirmed', action=?
             WHERE session=? AND step=(SELECT max(step) FROM craft_events WHERE session=?)
               AND status='inferred' AND action=?
-        """, (session, session, action))
+        """, (action, session, session, PARENT.get(action, action)))
         if not cursor.rowcount:
             raise ValueError("Select the inferred currency for the latest step")
+    return ledger(db, session)
+
+
+def record_material(db, session, name, quantity, unit_exalt=None):
+    """Explicit additional expenses only. Do not duplicate confirmed item changes."""
+    if not db.execute("SELECT id FROM craft_sessions WHERE id=?", (session,)).fetchone():
+        raise ValueError("Start a session first")
+    if name not in {e["name"] for e in catalog()}:
+        raise ValueError("Choose a supported currency name")
+    if type(quantity) is not int or not 1 <= quantity <= 2**63 - 1:
+        raise ValueError("Expected a positive whole quantity")
+    if unit_exalt is not None:
+        _amount(unit_exalt)
+    with db:
+        db.execute("INSERT INTO craft_materials(session,name,quantity,unit_exalt) VALUES (?,?,?,?)",
+                   (session, name, quantity, None if unit_exalt is None else str(unit_exalt)))
     return ledger(db, session)

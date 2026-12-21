@@ -22,6 +22,8 @@ Replace 1 with the printed session ID. Omit the summary flag on advise for per-s
 
 ## Scope and model
 
+See [currency coverage and the bow audit](bow-audit.md) for graded currency comparisons, single-action previews, material expenses and source conflicts.
+
 Only ordinary, non-unique Bows are enabled. The model enumerates legal prefixes of plans using Transmutation, Augmentation, Regal and Exalted Orbs. These add one affix each. The model preserves existing affixes. It excludes rerolls, omens, essences, special currency variants, final DPS targets and rolls within tiers. The minimum item level tests family and slot compatibility of the required goals on a fresh base with the same slot adjustments.
 
 Each transition uses the eligible tier weight divided by the total eligible weight. States with the same prefix count, blocked families and completed goals share future transitions at a given step. The calculation propagates floating-point probability mass without sampling. It stops on success, lack of rolls, an unreachable required goal or plan exhaustion. It compares fixed plans and replans after each observation. It cannot certify global optimality over other mechanics.

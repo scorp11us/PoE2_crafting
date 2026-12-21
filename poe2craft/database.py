@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x504F4532  # POE2
-MIGRATIONS = ("001_catalog.sql", "002_exchange.sql", "003_scout.sql", "004_sessions.sql")
+MIGRATIONS = ("001_catalog.sql", "002_exchange.sql", "003_scout.sql", "004_sessions.sql", "005_materials.sql", "006_bow_effects.sql")
 
 
 def _prepare(db: sqlite3.Connection) -> None:

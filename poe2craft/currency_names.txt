@@ -1,0 +1,165 @@
+Adaptive Catalyst
+Albino Rhoa Feather
+Ancient Collarbone
+Ancient Infuser
+Ancient Jawbone
+Ancient Rib
+Arcanist's Etcher
+Architect's Orb
+Armourer's Scrap
+Artificer's Orb
+Artificer's Shard
+Black Scythe Artifact
+Blacksmith's Whetstone
+Breach Splinter
+Broken Circle Artifact
+Carapace Catalyst
+Chance Shard
+Chaos Orb
+Chayula's Catalyst
+Concentrated Liquid Fear
+Concentrated Liquid Isolation
+Concentrated Liquid Suffering
+Core Destabiliser
+Crystallised Corruption
+Diluted Liquid Greed
+Diluted Liquid Guilt
+Diluted Liquid Ire
+Divine Orb
+Esh's Catalyst
+Essence of Abrasion
+Essence of Alacrity
+Essence of Battle
+Essence of Command
+Essence of Delirium
+Essence of Electricity
+Essence of Enhancement
+Essence of Flames
+Essence of Grounding
+Essence of Haste
+Essence of Horror
+Essence of Hysteria
+Essence of Ice
+Essence of Insanity
+Essence of Insulation
+Essence of Opulence
+Essence of Ruin
+Essence of Seeking
+Essence of Sorcery
+Essence of Thawing
+Essence of the Abyss
+Essence of the Body
+Essence of the Infinite
+Essence of the Mind
+Exalted Orb
+Exotic Coinage
+Flesh Catalyst
+Fracturing Orb
+Gemcutter's Prism
+Glassblower's Bauble
+Gnawed Collarbone
+Gnawed Jawbone
+Gnawed Rib
+Greater Chaos Orb
+Greater Essence of Abrasion
+Greater Essence of Alacrity
+Greater Essence of Battle
+Greater Essence of Command
+Greater Essence of Electricity
+Greater Essence of Enhancement
+Greater Essence of Flames
+Greater Essence of Grounding
+Greater Essence of Haste
+Greater Essence of Ice
+Greater Essence of Insulation
+Greater Essence of Opulence
+Greater Essence of Ruin
+Greater Essence of Seeking
+Greater Essence of Sorcery
+Greater Essence of Thawing
+Greater Essence of the Body
+Greater Essence of the Infinite
+Greater Essence of the Mind
+Greater Exalted Orb
+Greater Jeweller's Orb
+Greater Orb of Augmentation
+Greater Orb of Transmutation
+Greater Regal Orb
+Hinekora's Lock
+Lesser Essence of Abrasion
+Lesser Essence of Alacrity
+Lesser Essence of Battle
+Lesser Essence of Command
+Lesser Essence of Electricity
+Lesser Essence of Enhancement
+Lesser Essence of Flames
+Lesser Essence of Grounding
+Lesser Essence of Haste
+Lesser Essence of Ice
+Lesser Essence of Insulation
+Lesser Essence of Opulence
+Lesser Essence of Ruin
+Lesser Essence of Seeking
+Lesser Essence of Sorcery
+Lesser Essence of Thawing
+Lesser Essence of the Body
+Lesser Essence of the Infinite
+Lesser Essence of the Mind
+Lesser Jeweller's Orb
+Liquid Despair
+Liquid Disgust
+Liquid Envy
+Liquid Paranoia
+Mirror of Kalandra
+Neural Catalyst
+Orb of Alchemy
+Orb of Annulment
+Orb of Augmentation
+Orb of Chance
+Orb of Extraction
+Orb of Transmutation
+Order Artifact
+Perfect Chaos Orb
+Perfect Essence of Abrasion
+Perfect Essence of Alacrity
+Perfect Essence of Battle
+Perfect Essence of Command
+Perfect Essence of Electricity
+Perfect Essence of Enhancement
+Perfect Essence of Flames
+Perfect Essence of Grounding
+Perfect Essence of Haste
+Perfect Essence of Ice
+Perfect Essence of Insulation
+Perfect Essence of Opulence
+Perfect Essence of Ruin
+Perfect Essence of Seeking
+Perfect Essence of Sorcery
+Perfect Essence of Thawing
+Perfect Essence of the Body
+Perfect Essence of the Infinite
+Perfect Essence of the Mind
+Perfect Exalted Orb
+Perfect Jeweller's Orb
+Perfect Orb of Augmentation
+Perfect Orb of Transmutation
+Perfect Regal Orb
+Petition Splinter
+Preserved Collarbone
+Preserved Cranium
+Preserved Jawbone
+Preserved Rib
+Preserved Vertebrae
+Reaver Catalyst
+Regal Orb
+Regal Shard
+Runic Splinter
+Scroll of Wisdom
+Sibilant Catalyst
+Simulacrum Splinter
+Skittering Catalyst
+Sun Artifact
+Transmutation Shard
+Tul's Catalyst
+Uul-Netol's Catalyst
+Xoph's Catalyst

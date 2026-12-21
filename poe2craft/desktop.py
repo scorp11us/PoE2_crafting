@@ -7,9 +7,10 @@ from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
 
 from .advisor import advise, summary
-from .analysis import ACTIONS
+from .bows import bow_list, SHORT
+from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
-from .sessions import resume, confirm_last, history, ledger, observe, start
+from .sessions import record_material, resume, confirm_last, history, ledger, observe, start
 
 
 class Workbench:
@@ -33,13 +34,32 @@ class Workbench:
                                    font=("Consolas", 11), wrap="word", relief="flat", spacing3=5)
         self.output.pack(fill="both", expand=True, padx=12)
         self.show("Choose a bow and add required goals.\n\n"
-                  "Plans use ordinary Transmutation, Augmentation, Regal and Exalted Orbs. "
-                  "Estimates rely on unverified weights.\n\n"
+                  "Set Advisor grade to compare ordinary, Greater and Perfect orbs. "
+                  "Use the currency menu for individual actions. Rates below apply to standard orbs only. Estimates rely on unverified weights.\n\n"
                   "Start saves the item and goals locally. Copy the same bow after each roll. "
                   "Clipboard monitoring is optional. Only recognized item changes are saved.")
-        names = [r[0] for r in db.execute(
-            "SELECT name FROM bases WHERE snapshot_id=? AND class_id='Bows' "
-            "AND lower(base_id) NOT LIKE '%unique%' ORDER BY name", (self.snapshot,))]
+        self.bows = bow_list(db, self.snapshot)
+        names = [b["name"] if b["name"] != SHORT else f"{SHORT} (Lv {b['requirements'].get('level')})"
+                 for b in self.bows]
+        self.grade = tk.StringVar(value="standard")
+        self.extra_rates = {}
+        self.side = tk.StringVar(value="either")
+        menu = tk.Menu(root)
+        root.config(menu=menu)
+        for label, variable, values in (
+                ("Advisor grade", self.grade, ("standard", "greater", "perfect", "compare")),
+                ("Preview omen", self.side, ("either", "prefix", "suffix"))):
+            sub = tk.Menu(menu, tearoff=False)
+            menu.add_cascade(label=label, menu=sub)
+            for value in values:
+                sub.add_radiobutton(label=value.title(), variable=variable, value=value)
+        menu.add_command(label="Base details", command=lambda: self.run(self.details))
+        menu.add_command(label="Currency index", command=lambda: self.show(
+            "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog())))
+        menu.add_command(label="Preview selected currency", command=lambda: self.run(self.currency))
+        menu.add_command(label="Essences and alloys", command=lambda: self.run(self.effects))
+        menu.add_command(label="Other rates", command=lambda: self.run(self.prices))
+        menu.add_command(label="Log expense", command=lambda: self.run(self.expense))
         if not names:
             raise ValueError("No bow bases in this snapshot")
 
@@ -67,7 +87,7 @@ class Workbench:
         self.text = ScrolledText(panel, width=46, height=9, wrap="word", font=("Consolas", 10))
         self.text.pack(fill="x", pady=5)
         bar = row("02    Modifier     /     worst tier")
-        rows = normal_pool(db, self.snapshot, names[0], 2**63 - 1)
+        rows = normal_pool(db, self.snapshot, self.bows[0]["base_id"], 2**63 - 1)
         self.mods = {r["mod_id"]: r["name"] for r in rows}
         self.mod = combo(bar, list(self.mods.values()), 38)
         self.tier = combo(bar, ["Any"] + [str(t) for t in sorted({r["tier"] for r in rows})], 5)
@@ -94,7 +114,7 @@ class Workbench:
         button(bar, "History", self.log)
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=6)
-        self.action = combo(bar, ["Infer", *ACTIONS], 12)
+        self.action = combo(bar, ["Infer", *TRACKABLE], 17)
         button(bar, "Record result", self.record)
         button(bar, "Confirm last", self.confirm)
         self.pin = tk.BooleanVar()
@@ -128,6 +148,9 @@ class Workbench:
         self.session = session
         self.last = text
         self.replace(text)
+        self.grade.set(config.get("grade", "standard"))
+        self.extra_rates = {k: v for k, v in (config.get("rates") or {}).items()
+                            if k not in ("transmute", "augment", "regal", "exalt")}
         self.goals = config["goals"]
         self.listbox.delete(0, "end")
         for goal in report["goals"]:
@@ -158,8 +181,87 @@ class Workbench:
         self.text.delete("1.0", "end")
         self.text.insert("1.0", text)
 
+    def effects(self):
+        rows = effects(self.db, self.snapshot, self.text.get("1.0", "end-1c"))
+        lines = ["Unverified effects only. Check eligibility and removal rules in game."]
+        for row in rows:
+            text = row["template"]
+            for i, (low, high) in enumerate(row["ranges"]):
+                text = text.replace("{" + str(i) + "}", f"({low:g}–{high:g})")
+            warning = " • group present" if row["group_present"] else ""
+            lines.append(f"{row['name']}  /  {row['affix']}{warning}\n{text}")
+        self.show("\n\n".join(lines))
+
+    def prices(self):
+        from .costs import _amount
+        popup = tk.Toplevel(self.root)
+        popup.title("Rates for previews and new sessions")
+        ttk.Label(popup, text="Exalted Orbs per unit. Leave unknown rates blank.").grid(
+            row=0, columnspan=2, padx=10, pady=8)
+        fields = {}
+        for key, name in TRACKABLE.items():
+            if key in ("transmute", "augment", "regal", "exalt"):
+                continue
+            row = len(fields) + 1
+            ttk.Label(popup, text=name).grid(row=row, column=0, sticky="w", padx=8)
+            field = ttk.Entry(popup, width=14)
+            field.grid(row=row, column=1, padx=8)
+            field.insert(0, str(self.extra_rates.get(key, "")))
+            fields[key] = field
+
+        def apply():
+            rates = {k: f.get().strip() for k, f in fields.items() if f.get().strip()}
+            if any(not _amount(value) for value in rates.values()):
+                raise ValueError("Rates must be positive")
+            self.extra_rates = rates
+            popup.destroy()
+
+        ttk.Button(popup, text="Apply", command=lambda: self.run(apply)).grid(
+            row=len(fields)+1, columnspan=2, pady=8)
+        popup.grab_set()
+
+    def expense(self):
+        if not self.session:
+            raise ValueError("Start a session first")
+        session = self.session
+        popup = tk.Toplevel(self.root)
+        popup.title(f"Additional expense  /  session {session}")
+        ttk.Label(popup, text="Only add costs not already recorded. This will not change the bow.").pack(padx=15, pady=10)
+        currency = ttk.Combobox(popup, values=[e["name"] for e in catalog()], width=43, state="readonly")
+        currency.pack()
+        ttk.Label(popup, text="Quantity").pack()
+        quantity = ttk.Entry(popup)
+        quantity.insert(0, "1")
+        quantity.pack()
+        ttk.Label(popup, text="Ex per unit (blank if unknown)").pack()
+        price = ttk.Entry(popup)
+        price.pack()
+
+        def save():
+            record_material(self.db, session, currency.get(), int(quantity.get()), price.get() or None)
+            popup.destroy()
+            self.log()
+            self.status.set("Saved additional expense")
+
+        ttk.Button(popup, text="Save expense", command=lambda: self.run(save)).pack(pady=12)
+        popup.grab_set()
+
+    def details(self):
+        base = self.bows[self.base.current()]
+        self.show("Unverified base data\n" + json.dumps(base, indent=2))
+
+    def currency(self):
+        if self.action.get() == "Infer":
+            raise ValueError("Select a currency in the Record result row first")
+        side = self.side.get()
+        report = preview(self.db, self.snapshot, self.text.get("1.0", "end-1c"),
+                         self.action.get(), None if side == "either" else side)
+        self.show(preview_summary(report))
+
     def blank(self):
-        self.replace(f"Item Class: Bows\nRarity: Normal\n{self.base.get()}\n--------\n"
+        base = self.bows[self.base.current()]
+        name = base["base_id"] if base["name"] == SHORT else base["name"]
+        self.replace(f"Item Class: Bows\nRarity: Normal\n{name}\n--------\n"
                      f"Item Level: {int(self.level.get())}")
 
     def add(self):
@@ -178,8 +280,8 @@ class Workbench:
     def inputs(self):
         fields = {k: v.get().strip() for k, v in self.fields.items()}
         return self.text.get("1.0", "end-1c"), dict(
-            goals=self.goals, base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
-            rates={k.lower(): v for k, v in fields.items() if v})
+            goals=self.goals, grade=self.grade.get(), base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
+            rates=self.extra_rates | {k.lower(): v for k, v in fields.items() if v})
 
     def preview(self):
         text, config = self.inputs()

@@ -1,0 +1,176 @@
+"""Experimental bow currency calculations. No calls to game or market services."""
+
+from collections import defaultdict
+
+from .analysis import ACTIONS, eligible_tiers, prepare_item, slots
+from .catalog import normal_pool
+
+ROLLS = dict(ACTIONS)
+FLOORS = dict.fromkeys(ACTIONS, 0)
+PARENT = {a: a for a in ACTIONS}
+for key, (name, source, target) in ACTIONS.items():
+    for grade, floor in zip(("greater", "perfect"),
+                            (44, 70) if target == "magic" else (35, 50)):
+        code = grade + "_" + key
+        ROLLS[code] = (grade.title() + " " + name, source, target)
+        PARENT[code] = key
+        FLOORS[code] = floor
+
+CHAOS = {"chaos": 0, "greater_chaos": 35, "perfect_chaos": 50}
+SPECIAL = {"alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
+           "fracture": "Fracturing Orb", "divine": "Divine Orb",
+           **{k: k.replace("_", " ").title() + " Orb" for k in CHAOS}}
+TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL}
+
+
+def _weighted(rows):
+    if not rows:
+        raise ValueError("No eligible tiers")
+    if any(r["weight"] is None for r in rows):
+        raise ValueError("Unknown weights in the eligible pool")
+    total = sum(r["weight"] for r in rows)
+    return [dict(mod_id=r["mod_id"], tier=r["tier"], affix=r["affix"],
+                 probability=r["weight"] / total) for r in rows]
+
+
+def _alchemy(rows, capacity):
+    # A roll cannot repeat a family. Aggregate equivalent draws before branching.
+    groups = defaultdict(int)
+    by_group = defaultdict(list)
+    for r in rows:
+        if r["weight"] is None:
+            raise ValueError("Unknown weights in the alchemy pool")
+        key = (r["affix"], frozenset(r["families"]))
+        groups[key] += r["weight"]
+        by_group[key].append(r)
+    states = {(0, frozenset()): 1.0}
+    inclusion = defaultdict(float)
+    for i in range(4):
+        following = defaultdict(float)
+        for (prefixes, blocked), mass in states.items():
+            free = {"prefix": capacity["prefix"] - prefixes,
+                    "suffix": capacity["suffix"] - i + prefixes}
+            choices = {k: w for k, w in groups.items()
+                       if free[k[0]] > 0 and k[1].isdisjoint(blocked)}
+            if not choices:
+                raise ValueError("Cannot model four complete alchemy draws")
+            total = sum(choices.values())
+            for key, weight in choices.items():
+                p = mass * weight / total
+                inclusion[key] += p
+                if i < 3:
+                    following[prefixes + (key[0] == "prefix"), blocked | key[1]] += p
+        states = following
+    return [dict(tier, probability=tier["probability"] * inclusion[k])
+            for k, group in by_group.items() for tier in _weighted(group)]
+
+
+def preview(db, snapshot, text, action, side=None):
+    item, pool = prepare_item(db, snapshot, text)
+    if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
+        raise ValueError("Expected a recognized non-unique bow. " + " / ".join(item["issues"]))
+    if action not in TRACKABLE:
+        raise ValueError("Unsupported currency")
+    if side is not None and (side not in ("prefix", "suffix") or
+                             PARENT.get(action) not in ("exalt", "regal")
+                             and action not in CHAOS and action != "annul"):
+        raise ValueError("Side requires a supported directional omen")
+    result = dict(currency=TRACKABLE[action], side=side, verification="unverified",
+                  outcomes=[], branches=[])
+    rarity = item["rarity"]
+    changes = item["slot_adjustments"]
+    if action in ROLLS:
+        _, source, target = ROLLS[action]
+        if source != rarity:
+            raise ValueError("Wrong rarity for currency")
+        free = slots(target, changes, item["matched_counts"])
+        rows = [r for r in eligible_tiers(pool, free, set())
+                if r["min_item_level"] >= FLOORS[action] and (not side or r["affix"] == side)]
+        return dict(result, outcomes=_weighted(rows), minimum_mod_level=FLOORS[action])
+
+    catalog = normal_pool(db, snapshot, item["base_id"], item["item_level"])
+    mods = [e["matches"][0] for e in item["explicit"]]
+    movable = [m for m, e in zip(mods, item["explicit"]) if not e["input"]["fractured"]]
+    if action == "alchemy":
+        if rarity not in ("normal", "magic") or len(movable) != len(mods):
+            raise ValueError("Alchemy requires a normal or unfractured magic bow")
+        capacity = slots("rare", changes, {"prefix": 0, "suffix": 0})
+        return dict(result, outcomes=_alchemy(catalog, capacity),
+                    model="Replace all explicits. Marginal inclusion over four draws.")
+    if rarity == "normal" or (rarity == "magic" and action not in ("annul", "divine")):
+        raise ValueError("Wrong rarity for currency")
+    if action == "fracture" and (len(mods) < 4 or len(movable) != len(mods)):
+        raise ValueError("Require at least four modifiers and no fracture")
+    if action == "divine":
+        ranges = {(r["mod_id"], r["tier"]): r["ranges"] for r in catalog}
+        return dict(result, model="Value ranges only. No distribution assumed.",
+                    ranges=[dict(m, ranges=ranges[m["mod_id"], m["tier"]]) for m in movable])
+    choices = [m for m in movable if not side or m["affix"] == side]
+    if not choices:
+        raise ValueError("No eligible modifier")
+    families = {r["mod_id"]: r["families"] for r in catalog}
+    for selected in choices:
+        branch = dict(selected=selected, probability=1 / len(choices))
+        if action in CHAOS:
+            retained = [m for m in mods if m is not selected]
+            blocked = {f for m in retained for f in families[m["mod_id"]]}
+            free = item["open_slots"].copy()
+            free[selected["affix"]] += 1
+            rows = [r for r in eligible_tiers(catalog, free, blocked)
+                    if r["min_item_level"] >= CHAOS[action]]
+            branch["replacement"] = _weighted(rows)
+        result["branches"].append(branch)
+    return dict(result, model="Uniform selection among eligible explicit modifiers")
+
+
+def catalog():
+    """Name index, separate from the set of mathematically modeled operations."""
+    from pathlib import Path
+    names = Path(__file__).with_name("currency_names.txt").read_text(encoding="utf-8").splitlines()
+    by_name = {v: k for k, v in TRACKABLE.items()}
+    materials = Path(__file__).with_name("material_names.txt").read_text(encoding="utf-8").splitlines()
+    for name in sorted(names + materials):
+        action = by_name.get(name)
+        mode = "manual ledger"
+        if action in ROLLS:
+            mode = "advisor and preview"
+        elif action == "divine":
+            mode = "value ranges"
+        elif action:
+            mode = "preview"
+        yield dict(name=name, action=action, mode=mode,
+                   source="PoE-Craft" if name in materials else "EE2",
+                   minimum_mod_level=FLOORS.get(action, CHAOS.get(action)))
+
+
+def preview_summary(report):
+    lines = [report["currency"] + "   /   unverified", report.get("model", "Single draw")]
+    for r in report.get("ranges", []):
+        lines.append(f"{r['group']} T{r['tier']}  {r['values']} → {r['ranges']}")
+    for branch in report["branches"]:
+        mod = branch["selected"]
+        lines.append(f"Select {mod['group']} T{mod['tier']}   {branch['probability']:.4%}")
+        if "replacement" in branch:
+            lines.append("Conditional replacement odds")
+            lines.extend(f"    {r['mod_id']} T{r['tier']}   {r['probability']:.5%}"
+                         for r in branch["replacement"])
+    lines.extend(f"{r['mod_id']} T{r['tier']}   {r['probability']:.5%}" for r in report["outcomes"])
+    return "\n".join(lines)
+
+
+def effects(db, snapshot, text):
+    """Describe exported bow-specific effects, without assuming special roll rules."""
+    import json
+    from .analysis import analyze_item
+
+    item = analyze_item(db, snapshot, text)
+    if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
+        raise ValueError("Choose a recognized non-unique bow")
+    records = db.execute("SELECT * FROM bow_effects WHERE snapshot_id=? ORDER BY name, affix",
+                         (snapshot,)).fetchall()
+    if not records:
+        raise ValueError("Reimport the catalog with extras.json to see bow essences and alloys")
+    return [dict(row, ranges=json.loads(row["ranges"]),
+                 group_present=row["group_id"] in item["blocked_families"],
+                 free_on_current_side=item["open_slots"][row["affix"]],
+                 verification="unverified") for row in records]

@@ -6,8 +6,10 @@ import sqlite3
 from hashlib import sha256
 from pathlib import Path
 
+from .bows import REFERENCE_HASH, supplements
+
 SOURCE = "YacineBedd/PoE-Craft/scraper/out"
-IMPORTER_VERSION = 1
+IMPORTER_VERSION = 3
 
 
 def _text(value):
@@ -86,7 +88,10 @@ def import_reference(db: sqlite3.Connection, folder: Path) -> int:
     """Import bases and normal modifiers atomically from scraper/out, offline."""
     bases = (folder / "bases.json").read_bytes()
     mods = (folder / "mods.json").read_bytes()
-    identity = (SOURCE, sha256(bases).hexdigest(), sha256(mods).hexdigest(),
+    path = folder / "extras.json"
+    extras = path.read_bytes() if path.is_file() else None
+    source = SOURCE if extras is None else SOURCE + "#extras-sha256=" + sha256(extras).hexdigest()
+    identity = (source, sha256(bases).hexdigest(), sha256(mods).hexdigest(),
                 IMPORTER_VERSION)
     if db.in_transaction:
         raise ValueError("Import requires a connection without pending changes")
@@ -109,7 +114,17 @@ def import_reference(db: sqlite3.Connection, folder: Path) -> int:
                 raise ValueError("Expected a non-empty map of item classes")
             for key, item_class in classes.items():
                 context = f"bases.json / {key}"
+                if key == "Bows" and identity[1] == REFERENCE_HASH:
+                    item_class["bases"].extend(supplements(item_class["bases"]))
                 _insert_class(db, snapshot, key, item_class)
+            if extras is not None:
+                context = "extras.json / essences"
+                for effect in _rows(json.loads(extras)["essences"]):
+                    if "Bows" in _rows(effect["classes"]):
+                        db.execute("INSERT INTO bow_effects VALUES (?, ?, ?, ?, ?, ?, ?)", (
+                            snapshot, _text(effect["name"]), effect["affix"], _text(effect["group"]),
+                            _text(effect["text"]), _ranges(effect["v"]), _number(effect["modLevel"])
+                        ))
             context = "mods.json / normal"
             for index, mod in enumerate(_rows(json.loads(mods)["normal"])):
                 context = f"mods.json / normal[{index}]"

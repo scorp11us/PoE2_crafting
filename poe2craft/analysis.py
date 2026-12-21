@@ -6,6 +6,7 @@ from functools import lru_cache
 import re
 import sqlite3
 
+from .bows import SHORT, ROOT
 from .catalog import find_base, normal_pool
 from .items import Item, ModifierText, parse_item
 from .weapons import weapon_report
@@ -24,6 +25,11 @@ def _resolve_base(db, snapshot, item: Item):
             if len(longest) != 1:
                 raise ValueError(f"Ambiguous magic item base: {name}")
             name = longest[0]
+    if name.casefold() == SHORT.casefold() and any(
+        m.kind == "implicit" and "when forking" in m.text.casefold() for m in item.modifiers
+    ) and db.execute("SELECT 1 FROM bases WHERE snapshot_id=? AND base_id=?",
+                     (snapshot, ROOT + "Verisium2b")).fetchone():
+        name = ROOT + "Verisium2b"
     base = find_base(db, snapshot, name)
     class_id = base["class_id"]
     singular = db.execute(
@@ -59,6 +65,10 @@ def _match(mod: ModifierText, row: dict):
         return None
     pattern, indices = _pattern(row["template"])
     match = pattern.fullmatch(mod.text)
+    if (not match and row["group_id"] == "AdditionalArrows"
+            and row["template"] == "+{0}% Surpassing chance to fire an additional Arrow"):
+        alternate, _ = _pattern("Bow Attacks have +{0}% Surpassing chance to fire an additional Projectile")
+        match = alternate.fullmatch(mod.text)
     if not match or set(indices) != set(range(len(row["ranges"]))):
         return None
     values = {}
