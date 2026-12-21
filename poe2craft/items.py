@@ -22,6 +22,7 @@ class Item:
     item_level: int
     modifiers: tuple[ModifierText, ...]
     flags: tuple[str, ...]
+    property_lines: tuple[str, ...] = ()
 
 
 _HEADER = re.compile(r'\{\s*(Implicit|Prefix|Suffix|Rune|Enchant) Modifier\b(.*)\}', re.I)
@@ -97,6 +98,7 @@ def parse_item(text: str) -> Item:
         raise ValueError("Invalid Item Level")
 
     flags = tuple(line for line in lines if line in _FLAGS)
+    properties = []
     modifiers = []
     after_level = False
     for section in sections[1:]:
@@ -104,8 +106,10 @@ def parse_item(text: str) -> Item:
         for line in section:
             if line == levels[0]:
                 after_level = True
-            elif after_level and line not in _FLAGS and not line.startswith("Note:"):
+            elif not after_level:
+                properties.append(line)
+            elif line not in _FLAGS and not line.startswith("Note:"):
                 stats.append(line)
         modifiers.extend(_modifier_section(stats))
     return Item(rarity, item_class, header[0] if len(header) == 2 else None,
-                header[-1], int(level[1]), tuple(modifiers), flags)
+                header[-1], int(level[1]), tuple(modifiers), flags, tuple(properties))

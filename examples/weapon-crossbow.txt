@@ -1,0 +1,25 @@
+Item Class: Crossbows
+Rarity: Rare
+Dragon Core
+Flexed Crossbow
+--------
+Quality: +10% (augmented)
+Physical Damage: 124-492 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.89 (augmented)
+Reload Time: 0.85
+--------
+Requires: Level 77, 89 Str, 89 Dex
+--------
+Item Level: 82
+--------
+{ Implicit Modifier — Attack }
+25(20-30)% increased Bolt Speed
+--------
+{ Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical, Attack }
+175(170-179)% increased Physical Damage
+{ Prefix Modifier "Dictator's" (Tier: 1) — Damage, Physical, Attack }
+77(75-79)% increased Physical Damage
++185(175-200) to Accuracy Rating
+{ Suffix Modifier "of Acclaim" (Tier: 1) — Attack, Speed }
+18(17-19)% increased Attack Speed

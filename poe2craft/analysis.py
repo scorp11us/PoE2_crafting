@@ -8,6 +8,7 @@ import sqlite3
 
 from .catalog import find_base, normal_pool
 from .items import Item, ModifierText, parse_item
+from .weapons import weapon_report
 
 
 def _resolve_base(db, snapshot, item: Item):
@@ -223,6 +224,7 @@ def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict
         "snapshot_id": snapshot, "verification": "unverified",
         "name": item.name, "rarity": item.rarity, "item_level": item.item_level,
         "base": base["name"], "base_id": base["base_id"], "class_id": base["class_id"],
+        "weapon": weapon_report(item, base),
         "flags": item.flags,
         "additional_effects": [asdict(m) for m in item.modifiers
                                if m.kind in ("implicit", "rune", "enchant")],

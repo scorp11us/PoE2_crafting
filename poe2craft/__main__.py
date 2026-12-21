@@ -12,6 +12,7 @@ from .database import open_catalog
 from .probability import odds, simulate
 from .reference import import_reference
 from .trade import trade_filters, trade_summary
+from .weapons import weapon_summary
 
 
 def item_summary(result):
@@ -23,6 +24,7 @@ def item_summary(result):
     ]
     if result["flags"]:
         lines.append("Flags: " + ", ".join(result["flags"]))
+    lines.extend(weapon_summary(result["weapon"]))
     for effect in result["additional_effects"]:
         lines.append(f"{effect['kind'].title()}: {effect['text']}")
     for entry in result["explicit"]:
@@ -101,6 +103,10 @@ def main():
     trade = commands.add_parser("trade", help="Prepare manual PoE2 Trade comparison filters")
     trade.add_argument("--league", required=True, help="League to select on Trade")
     trade.add_argument("--tolerance", type=int, default=10, help="Roll tolerance in percent")
+    trade.add_argument("--profile", choices=["equipment", "base"], default="equipment",
+                       help="Compare finished equipment or crafting bases")
+    trade.add_argument("--weapon-mode", choices=["similar", "upgrade"], default="similar",
+                       help="Compare similar weapon properties or require equal or better values")
     estimate = commands.add_parser("odds", help="Estimate one roll using unverified weights")
     estimate.add_argument("--action", required=True, choices=ACTIONS)
     sim = commands.add_parser("simulate", help="Estimate first hits over a fixed plan")
@@ -134,7 +140,8 @@ def main():
                     result = analyze_item(db, result["id"], text)
                 elif args.command == "trade":
                     result = trade_filters(db, result["id"], text, league=args.league,
-                                           tolerance=args.tolerance)
+                                           tolerance=args.tolerance, profile=args.profile,
+                                           weapon_mode=args.weapon_mode)
                 elif args.command == "odds":
                     result = odds(db, result["id"], text, args.action, mod=args.mod, tier=args.tier)
                 else:

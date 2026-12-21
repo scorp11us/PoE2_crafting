@@ -37,12 +37,19 @@ Omit `--summary` for JSON. The parser reads the provided text in memory. It does
 ## Compare equipment on Trade
 
 ```powershell
-python -m poe2craft trade examples/flexed-crossbow.txt --league Standard --tolerance 10 --summary
+python -m poe2craft analyze examples/weapon-crossbow.txt --summary
+python -m poe2craft trade examples/weapon-crossbow.txt --league Standard --tolerance 10 --summary
+python -m poe2craft trade examples/weapon-crossbow.txt --league Standard --weapon-mode upgrade --summary
+python -m poe2craft trade examples/weapon-crossbow.txt --league Standard --profile base --summary
 ```
 
 Replace Standard with the actual league. The command prints a link to [PoE2 Trade](https://pathofexile2.com/trade/search/poe2) and suggested comparison criteria. Select the league and enter the filters on the site. Alternatively, Shift + Alt + click an owned item in the game's market context to start a search. Review item level, rarity, open slots, fractured modifiers and flags before comparing listings.
 
 The default 10% tolerance is a relative window around each single numeric roll. It says nothing about price uncertainty. Multiple explicit increased physical damage lines are added together. Multi-value lines stay intact. Check unknown stats by hand. The command does not log in, send queries, retrieve listings or calculate a sale price. See [market access notes](docs/trade-sources.md).
+
+The default equipment profile uses current weapon values. Choose the most relevant criteria for your build. In `--weapon-mode upgrade`, weapon filters use minimum DPS, attack speed and critical chance, and maximum reload time. Optional affix comparisons keep their tolerance. The separate `--profile base` omits weapon criteria and optional affix rolls while retaining implicit effects, fractures, flags and available slots.
+
+The [synthetic weapon example](examples/weapon-crossbow.txt) includes final properties before Item Level. Its physical DPS is (124 + 492) / 2 × 1.89 = 582.12. Displayed weapon DPS excludes reload downtime, critical damage and skill effects. Quality and local affixes are already reflected in those values. An estimate at 20% quality is shown separately where supported. The [short example](examples/flexed-crossbow.txt) deliberately omits weapon properties. Review `weapon.issues` in JSON for missing or inconsistent data. These warnings do not change the crafting pool.
 
 ## Estimate odds and simulate a plan
 

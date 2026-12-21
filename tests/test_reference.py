@@ -11,10 +11,27 @@ from poe2craft.catalog import normal_pool, snapshot_info
 from poe2craft.database import open_catalog
 from poe2craft.probability import odds, simulate
 from poe2craft.reference import import_reference
+from poe2craft.trade import trade_filters
 
 
 @unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT for local data checks")
 class CrossbowTests(unittest.TestCase):
+    def test_weapon_examples_keep_same_crafting_pool(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        with open_catalog(":memory:") as db:
+            snapshot = import_reference(db, Path(os.environ["POE_CRAFT_OUT"]))
+            partial, full = [analyze_item(db, snapshot, (examples / file).read_text(encoding="utf-8"))
+                             for file in ("flexed-crossbow.txt", "weapon-crossbow.txt")]
+            self.assertTrue(partial["weapon"]["issues"])
+            self.assertIsNone(partial["weapon"]["physical_dps"])
+            self.assertEqual(full["weapon"]["issues"], [])
+            self.assertEqual(full["weapon"]["physical_dps"], 582.12)
+            self.assertEqual(full["weapon"]["estimated_physical_dps_at_20_quality"], 635.04)
+            self.assertEqual(full["operation_preview"], partial["operation_preview"])
+            text = (examples / "weapon-crossbow.txt").read_text(encoding="utf-8")
+            comparison = trade_filters(db, snapshot, text, league="Standard", weapon_mode="upgrade")
+            self.assertEqual(comparison["weapon_filters"][0]["minimum"], 582.12)
+
     def test_three_exalts_against_enumerated_raw_export(self):
         # Independent check for this specific copied item. Sum paths directly
         # from raw JSON without the catalog, sampler or shared filtering code.
