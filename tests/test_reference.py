@@ -1,0 +1,43 @@
+"""Optional integration check against a local, user-provided reference export."""
+
+import json
+import os
+import unittest
+from pathlib import Path
+
+from poe2craft.catalog import normal_pool, snapshot_info
+from poe2craft.database import open_catalog
+from poe2craft.reference import import_reference
+
+
+@unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT for local data checks")
+class CrossbowTests(unittest.TestCase):
+    def test_reference_crossbow(self):
+        folder = Path(os.environ["POE_CRAFT_OUT"])
+        mods = json.loads((folder / "mods.json").read_bytes())["normal"]
+        bases = json.loads((folder / "bases.json").read_bytes())
+        crossbow = next(b for b in bases["Crossbows"]["bases"] if b["name"] == "Flexed Crossbow")
+        with open_catalog(":memory:") as db:
+            snapshot = import_reference(db, folder)
+            self.assertEqual(import_reference(db, folder), snapshot)
+            info = snapshot_info(db)
+            self.assertEqual(info["bases"], sum(len(c["bases"]) for c in bases.values()))
+            self.assertEqual(info["tiers"], sum(len(m["tiers"]) for m in mods))
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            for level in (1, 81, 82, 83):
+                with self.subTest(level=level):
+                    expected = {}
+                    for mod in mods:
+                        if "Crossbows" not in mod["itemClasses"] or mod.get("reqDefence"):
+                            continue
+                        for tier in mod["tiers"]:
+                            weight = tier.get("weightByClass", {}).get("Crossbows", tier["weight"])
+                            if tier["ilvl"] <= level and weight != 0:
+                                expected[mod["id"], tier["t"]] = (weight, tier["v"])
+                    actual = normal_pool(db, snapshot, crossbow["metadata"], level)
+                    self.assertEqual(len(expected), len(actual))
+                    self.assertEqual(expected, {
+                        (row["mod_id"], row["tier"]): (row["weight"], row["ranges"])
+                        for row in actual
+                    })
