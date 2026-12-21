@@ -1,6 +1,6 @@
 # PoE2 Crafting Analyzer
 
-The offline Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models four basic currencies. It can calculate single-roll estimates and run repeated crafting plans. The desktop UI and market integrations are future milestones.
+The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models four basic currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. The desktop UI and automatic equipment prices are future milestones.
 
 ## Run locally
 
@@ -66,6 +66,38 @@ python -m poe2craft simulate examples/flexed-crossbow.txt --plan exalt exalt exa
 - The model pools the eligible prefix and suffix tiers. Each tier's chance equals its effective weight divided by the sum of all eligible weights. Filtering the report leaves the denominator intact. Missing weights in potentially available slots stop calculation. A blocked or absent target raises an error.
 - Each Monte Carlo trial starts from the original item and stops on its first new target, an exhausted pool or the end of the plan. Slot limits and family exclusions are updated after every roll. A wrong tier can block the target. Stalled trials count as misses. `uses_by_step` counts currency applications across all trials. The default is 10,000 trials with seed 0.
 - The estimates concern modifier tiers only. Stat rolls within a tier, prices, special currency variants and omens are outside this model.
+
+## Estimate costs and budget risk
+
+This example runs entirely offline after importing the item catalog. It assumes each starting crossbow costs 2 Exalted Orbs and the total budget is 100. The optional Divine rate is fictional.
+
+```powershell
+python -m poe2craft cost examples/weapon-crossbow.txt --league Demo --source local --rate divine=100 --plan exalt exalt exalt --mod IncreaseSocketedGemLevel --tier 1 --base-cost 2 --budget 100 --trials 100000 --seed 42 --summary
+```
+
+- Each plan attempt buys an equivalent copy of the input item, including the first one. Use the price of the complete starting item with its existing modifiers. Use zero only if every replacement is free. The first target ends the plan. Failures have no resale value in this model.
+- `--unit exalt` is the default for both base cost and budget. Use `--unit divine` for Divine Orbs. Local `--rate` values always mean Exalted Orbs per unit, e.g. `--rate regal=0.25`. Repeat for other currencies. A plan using only Exalted Orbs needs no rate in local mode.
+- A one-step plan uses weight ratios. Longer plans use the simulated first hits and step counts. The budget includes any affordable early hit on a final partial attempt. Results from unverified weights remain provisional. See [the calculation and source notes](docs/economy.md).
+
+## Exchange history
+
+Try a synthetic hourly response without connecting to GGG. File data stays separate from downloaded rates.
+
+```powershell
+python -m poe2craft exchange-update --file examples/exchange-demo.json --hour 2026-01-01T12:00Z
+python -m poe2craft rates --league Demo --source file
+python -m poe2craft cost examples/weapon-crossbow.txt --league Demo --source file --plan exalt --mod IncreaseSocketedGemLevel --tier 1 --base-cost 2 --budget 100 --summary
+```
+
+For optional public GGG downloads only, set `POE_CLIENT_ID` and `POE_CONTACT` in the local process environment using the application's identifier and public contact. The client sends both in its User-Agent. No token, password or browser session is used. Do not put credentials in the repository.
+
+```powershell
+python -m poe2craft exchange-update
+python -m poe2craft rates --league Standard --limit 24
+python -m poe2craft cost examples/weapon-crossbow.txt --league Standard --refresh --plan exalt --mod IncreaseSocketedGemLevel --tier 1 --base-cost 2 --budget 100 --summary
+```
+
+Use the exact league name. The default source for `rates` and `cost` is stored GGG history. Without `--refresh` the commands read SQLite only. With `--refresh` they request the latest completed hour once if missing, then use that hour only. Use `--hour YYYY-MM-DDTHH:00Z` to select an earlier digest by UTC start. No background job runs. If the exchange has caught up, wait until the next UTC hour before requesting more data.
 
 ## Data and limits
 

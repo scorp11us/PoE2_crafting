@@ -1,4 +1,4 @@
-"""Command-line access to the offline catalog."""
+"""Command-line access to crafting analysis and optional exchange downloads."""
 
 import argparse
 import json
@@ -8,7 +8,9 @@ from pathlib import Path
 
 from .analysis import ACTIONS, analyze_item
 from .catalog import normal_pool, snapshot_info
+from .costs import plan_cost, cost_summary
 from .database import open_catalog
+from .exchange import local_rates, parse_hour, rate_history, update_exchange
 from .probability import odds, simulate
 from .reference import import_reference
 from .trade import trade_filters, trade_summary
@@ -86,10 +88,26 @@ def probability_summary(result):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="PoE2 Crafting Analyzer · offline catalog")
+    parser = argparse.ArgumentParser(description="PoE2 Crafting Analyzer")
     parser.add_argument("--db", type=Path, default=Path("poe2.sqlite3"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Create an empty catalog or migrate it")
+    update = commands.add_parser("exchange-update", help="Save a completed GGG exchange hour")
+    update.add_argument("--file", type=Path, help="Import a separate offline exchange response")
+    rates = commands.add_parser("rates", help="Show hourly exchange volumes and Exalted Orb rates")
+    rates.add_argument("--limit", type=int, default=24, help="Number of stored hours to show")
+    cost = commands.add_parser("cost", help="Estimate repeat costs and budget risk")
+    cost.add_argument("--base-cost", required=True, help="Cost of each equivalent starting item")
+    cost.add_argument("--budget", required=True, help="Total available including bases")
+    cost.add_argument("--unit", choices=["exalt", "divine"], default="exalt")
+    cost.add_argument("--rate", action="append", default=[], help="Local assumption, e.g. divine=100")
+    for command in (update, rates, cost):
+        command.add_argument("--hour", type=parse_hour, help="UTC start such as 2026-01-01T12:00Z")
+    for command in (rates, cost):
+        command.add_argument("--league", required=True)
+        sources = ["ggg", "file", "local"] if command is cost else ["ggg", "file"]
+        command.add_argument("--source", choices=sources, default="ggg")
+        command.add_argument("--refresh", action="store_true", help="Fetch GGG data if uncached")
     load = commands.add_parser("import-reference", help="Load local PoE-Craft JSON files")
     load.add_argument("folder", type=Path, help="Path to scraper/out")
     info = commands.add_parser("info", help="Show snapshot provenance and counts")
@@ -110,31 +128,51 @@ def main():
     estimate = commands.add_parser("odds", help="Estimate one roll using unverified weights")
     estimate.add_argument("--action", required=True, choices=ACTIONS)
     sim = commands.add_parser("simulate", help="Estimate first hits over a fixed plan")
-    sim.add_argument("--plan", nargs="+", required=True, choices=ACTIONS)
-    sim.add_argument("--trials", type=int, default=10000)
-    sim.add_argument("--seed", type=int, default=0)
-    for command in (analyze, trade, estimate, sim):
+    for command in (sim, cost):
+        command.add_argument("--plan", nargs="+", required=True, choices=ACTIONS)
+        command.add_argument("--trials", type=int, default=10000)
+        command.add_argument("--seed", type=int, default=0)
+    for command in (analyze, trade, estimate, sim, cost):
         command.add_argument("file", nargs="?", type=Path, help="UTF-8 text file (default: stdin)")
         command.add_argument("--snapshot", type=int)
         command.add_argument("--summary", action="store_true", help="Print a text report")
-    for command in (estimate, sim):
-        command.add_argument("--mod", required=command is sim, help="Exact modifier or group ID")
+    for command in (estimate, sim, cost):
+        command.add_argument("--mod", required=command is not estimate, help="Exact modifier or group ID")
         command.add_argument("--tier", type=int, help="Exact catalog tier of the target")
     args = parser.parse_args()
-    if args.command not in ("init", "import-reference") and not args.db.is_file():
+    if args.command not in ("init", "import-reference", "exchange-update") and not args.db.is_file():
         parser.error("Database not found. Run import-reference first.")
     try:
         with open_catalog(args.db) as db:
             if args.command == "init":
                 print(f"Catalog ready: {args.db}")
                 return
+            if args.command == "exchange-update":
+                print(json.dumps(update_exchange(db, args.hour, file=args.file), indent=2))
+                return
+            if args.command == "cost" and args.rate and args.source != "local":
+                raise ValueError("--rate requires --source local")
+            if args.command == "cost" and args.source == "local":
+                if args.hour is not None or args.refresh:
+                    raise ValueError("Local assumptions cannot use --hour or --refresh")
+                history = [local_rates(args.league, args.rate)]
+            elif args.command in ("rates", "cost"):
+                if args.refresh:
+                    if args.source != "ggg":
+                        raise ValueError("--refresh requires --source ggg")
+                    args.hour = parse_hour(update_exchange(db, args.hour)["hour"])
+                history = rate_history(db, args.league, source=args.source, hour=args.hour,
+                                       limit=args.limit if args.command == "rates" else 1)
+                if args.command == "rates":
+                    print(json.dumps(history, indent=2))
+                    return
             if args.command == "import-reference":
                 snapshot = import_reference(db, args.folder)
             else:
                 snapshot = args.snapshot
             result = snapshot_info(db, snapshot)
             result["verification"] = "unverified"
-            if args.command in ("analyze", "trade", "odds", "simulate"):
+            if args.command in ("analyze", "trade", "odds", "simulate", "cost"):
                 text = args.file.read_text(encoding="utf-8-sig") if args.file else sys.stdin.read()
                 if args.command == "analyze":
                     result = analyze_item(db, result["id"], text)
@@ -144,11 +182,16 @@ def main():
                                            weapon_mode=args.weapon_mode)
                 elif args.command == "odds":
                     result = odds(db, result["id"], text, args.action, mod=args.mod, tier=args.tier)
+                elif args.command == "cost":
+                    result = plan_cost(db, result["id"], text, args.plan, mod=args.mod,
+                                       tier=args.tier, trials=args.trials, seed=args.seed,
+                                       digest=history[0], base_cost=args.base_cost,
+                                       budget=args.budget, unit=args.unit)
                 else:
                     result = simulate(db, result["id"], text, args.plan, mod=args.mod,
                                       tier=args.tier, trials=args.trials, seed=args.seed)
                 if args.summary:
-                    formatter = {"analyze": item_summary, "trade": trade_summary}
+                    formatter = {"analyze": item_summary, "trade": trade_summary, "cost": cost_summary}
                     print(formatter.get(args.command, probability_summary)(result))
                     return
             elif args.command == "pool":

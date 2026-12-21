@@ -1,0 +1,26 @@
+{
+  "description": "Synthetic example only. No market data. 2026-01-01T12:00Z",
+  "next_change_id": 1767272400,
+  "markets": [
+    {
+      "league": "Demo",
+      "market_pair": ["Metadata/Items/Currency/CurrencyModValues", "Metadata/Items/Currency/CurrencyAddModToRare"],
+      "volume_traded": {"Metadata/Items/Currency/CurrencyModValues": 10, "Metadata/Items/Currency/CurrencyAddModToRare": 1000}
+    },
+    {
+      "league": "Demo",
+      "market_pair": ["Metadata/Items/Currency/CurrencyAddModToRare", "Metadata/Items/Currency/CurrencyUpgradeMagicToRare"],
+      "volume_traded": {"Metadata/Items/Currency/CurrencyAddModToRare": 20, "Metadata/Items/Currency/CurrencyUpgradeMagicToRare": 100}
+    },
+    {
+      "league": "Demo",
+      "market_pair": ["Metadata/Items/Currency/CurrencyUpgradeToMagic", "Metadata/Items/Currency/CurrencyAddModToRare"],
+      "volume_traded": {"Metadata/Items/Currency/CurrencyUpgradeToMagic": 200, "Metadata/Items/Currency/CurrencyAddModToRare": 10}
+    },
+    {
+      "league": "Demo",
+      "market_pair": ["Metadata/Items/Currency/CurrencyAddModToMagic", "Metadata/Items/Currency/CurrencyAddModToRare"],
+      "volume_traded": {"Metadata/Items/Currency/CurrencyAddModToMagic": 100, "Metadata/Items/Currency/CurrencyAddModToRare": 10}
+    }
+  ]
+}
