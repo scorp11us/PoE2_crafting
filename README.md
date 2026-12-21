@@ -34,6 +34,16 @@ Omit `--summary` for JSON. The parser reads the provided text in memory. It does
 - `operation_preview` filters by target rarity, available side and all matched modifier families. Candidate counts describe distinct tiers. The preview excludes special currencies, omens, special pools and flagged items. Unique items and charms have no standard slot preview. The parser does not cover every game-specific exception.
 - See [the source notes](docs/item-sources.md) for what was checked.
 
+## Compare equipment on Trade
+
+```powershell
+python -m poe2craft trade examples/flexed-crossbow.txt --league Standard --tolerance 10 --summary
+```
+
+Replace Standard with the actual league. The command prints a link to [PoE2 Trade](https://pathofexile2.com/trade/search/poe2) and suggested comparison criteria. Select the league and enter the filters on the site. Alternatively, Shift + Alt + click an owned item in the game's market context to start a search. Review item level, rarity, open slots, fractured modifiers and flags before comparing listings.
+
+The default 10% tolerance is a relative window around each single numeric roll. It says nothing about price uncertainty. Multiple explicit increased physical damage lines are added together. Multi-value lines stay intact. Check unknown stats by hand. The command does not log in, send queries, retrieve listings or calculate a sale price. See [market access notes](docs/trade-sources.md).
+
 ## Estimate odds and simulate a plan
 
 The following examples target a new T1 projectile skill level suffix on the sample crossbow. **These are estimates from an unverified export and an assumed selection rule.** See [weight evidence and limits](docs/item-sources.md#weight-evidence-and-limits).

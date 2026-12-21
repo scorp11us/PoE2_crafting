@@ -72,7 +72,7 @@ def _match(mod: ModifierText, row: dict):
         values[index] = value
     return {
         "mod_id": row["mod_id"], "affix": row["affix"], "tier": row["tier"],
-        "tier_name": row["tier_name"], "group": row["group_id"],
+        "tier_name": row["tier_name"], "group": row["group_id"], "template": row["template"],
         "values": [values[i] for i in range(len(values))],
     }
 

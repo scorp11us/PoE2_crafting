@@ -11,6 +11,7 @@ from .catalog import normal_pool, snapshot_info
 from .database import open_catalog
 from .probability import odds, simulate
 from .reference import import_reference
+from .trade import trade_filters, trade_summary
 
 
 def item_summary(result):
@@ -97,13 +98,16 @@ def main():
     pool.add_argument("--snapshot", type=int)
     pool.add_argument("--block", action="append", default=[], help="Exclude a modifier family")
     analyze = commands.add_parser("analyze", help="Inspect one copied English item")
+    trade = commands.add_parser("trade", help="Prepare manual PoE2 Trade comparison filters")
+    trade.add_argument("--league", required=True, help="League to select on Trade")
+    trade.add_argument("--tolerance", type=int, default=10, help="Roll tolerance in percent")
     estimate = commands.add_parser("odds", help="Estimate one roll using unverified weights")
     estimate.add_argument("--action", required=True, choices=ACTIONS)
     sim = commands.add_parser("simulate", help="Estimate first hits over a fixed plan")
     sim.add_argument("--plan", nargs="+", required=True, choices=ACTIONS)
     sim.add_argument("--trials", type=int, default=10000)
     sim.add_argument("--seed", type=int, default=0)
-    for command in (analyze, estimate, sim):
+    for command in (analyze, trade, estimate, sim):
         command.add_argument("file", nargs="?", type=Path, help="UTF-8 text file (default: stdin)")
         command.add_argument("--snapshot", type=int)
         command.add_argument("--summary", action="store_true", help="Print a text report")
@@ -124,18 +128,21 @@ def main():
                 snapshot = args.snapshot
             result = snapshot_info(db, snapshot)
             result["verification"] = "unverified"
-            if args.command in ("analyze", "odds", "simulate"):
+            if args.command in ("analyze", "trade", "odds", "simulate"):
                 text = args.file.read_text(encoding="utf-8-sig") if args.file else sys.stdin.read()
                 if args.command == "analyze":
                     result = analyze_item(db, result["id"], text)
+                elif args.command == "trade":
+                    result = trade_filters(db, result["id"], text, league=args.league,
+                                           tolerance=args.tolerance)
                 elif args.command == "odds":
                     result = odds(db, result["id"], text, args.action, mod=args.mod, tier=args.tier)
                 else:
                     result = simulate(db, result["id"], text, args.plan, mod=args.mod,
                                       tier=args.tier, trials=args.trials, seed=args.seed)
                 if args.summary:
-                    print(item_summary(result) if args.command == "analyze"
-                          else probability_summary(result))
+                    formatter = {"analyze": item_summary, "trade": trade_summary}
+                    print(formatter.get(args.command, probability_summary)(result))
                     return
             elif args.command == "pool":
                 candidates = normal_pool(db, result["id"], args.base, args.ilvl,
