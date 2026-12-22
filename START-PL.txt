@@ -9,7 +9,10 @@ Kopiuj łuk przed pierwszą operacją i po każdej kolejnej. Sprawdź licznik. C
 W prawym górnym rogu wybierz Polski lub English. Aplikacja zapamięta wybór.
 
 Porównanie kosztów dla łuku Rare
-Po skopiowaniu łuku kliknij Ceny. Wpisz cenę nowej bazy Normal oraz ceny walut w Ex za sztukę.
-Baza może kosztować 0. Alchemy i esencje są opcjonalne. Ceny wpisujesz ręcznie.
-Kliknij Zapisz i porównaj. Cena bazy dotyczy jej typu i iLvl, a ceny walut są wspólne.
+Auto pobiera z PoE2 Scout ceny walut i esencji dla bieżącej ligi bez HC co 6 godzin.
+Na dole wybierz Auto, Auto HC, Standard, Hardcore lub Ręcznie. Sprawdź ligę i czas pobrania.
+Po skopiowaniu łuku kliknij Ceny. Wpisz tylko cenę nowej bazy Normal w Ex, np. 0 dla darmowej.
+Kliknij Zapisz i porównaj. Cena bazy dotyczy wybranej ligi, typu łuku i iLvl.
+Po błędzie pobierania kursów aplikacja zachowuje ostatni zestaw i ponawia próbę po 30 minutach.
+Tryb Ręcznie korzysta z osobnych cen i wyłącza automatyczne pobieranie.
 Średni przyszły koszt uwzględnia kolejne próby od nowa po porażce. Naprawa obejmuje do dwóch ruchów na porównanie.

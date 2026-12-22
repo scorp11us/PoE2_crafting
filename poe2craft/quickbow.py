@@ -1,5 +1,6 @@
 """Single-window clipboard advisor. Only selected goals are persisted."""
 import json
+from datetime import datetime
 import sqlite3
 import tkinter as tk
 from tkinter import ttk
@@ -7,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .advisor import advise
 from .economy import compare
+from .market import Market, MODES
 from .prices_ui import editor, price_set, read_prices
 from .craftlog import CraftLog, clipboard_sequence, decision
 from .analysis import analyze_item
@@ -40,11 +42,13 @@ def describe(item, english=False):
     return "\n".join(lines) or ("No modifiers listed" if english else "Brak opisanych modyfikatorów")
 
 
-def calculate(path, snapshot, text, goals, prices=None):
+def calculate(path, snapshot, text, goals, prices=None, source=None):
     with open_catalog(path) as db:
         report = advise(db, snapshot, text, goals, adaptive=True, overlay_options=True)
         if prices:
             report["economy"] = compare(db, snapshot, text, goals, report, prices)
+            if report["economy"]:
+                report["economy"]["source"] = source or {"mode": "manual"}
         return report
 
 
@@ -127,11 +131,13 @@ def recommendation(report, english=False):
 
 
 class QuickBow:
-    def __init__(self, root, db, catalog, settings, *, history_dir, sequence=clipboard_sequence):
+    def __init__(self, root, db, catalog, settings, *, history_dir, sequence=clipboard_sequence, online=True):
         self.root, self.db, self.catalog, self.settings = root, db, catalog, settings
         self.preference = settings.with_name("language.txt")
         self.price_path = settings.with_name("prices.json")
-        self.book = read_prices(self.price_path)
+        self.manual = read_prices(self.price_path)
+        self.market = Market(settings.with_name("scout.json"), enabled=online)
+        self.book = self.market.book(self.manual)
         try:
             self.english = self.preference.read_text(encoding="utf-8").strip() != "Polski"
         except OSError:
@@ -248,6 +254,11 @@ class QuickBow:
         self.tier = ttk.Combobox(bar, state="readonly", width=24, height=10)
         self.tier.pack(side="left")
         self.note = line(body, "", MUTED, 9)
+        market_row = row()
+        self.market_choice = ttk.Combobox(market_row, state="readonly", width=11)
+        self.market_choice.pack(side="right", padx=(5, 0))
+        self.market_choice.bind("<<ComboboxSelected>>", self.switch_market)
+        self.market_note = line(market_row, "", MUTED, 9)
         self.log_state = line(body, "", MINT, 9)
         self.refresh_language()
         root.update_idletasks()
@@ -276,7 +287,42 @@ class QuickBow:
             text = self.tr("History paused", "Historia wstrzymana")
         self.log_state.config(text=text, fg="#ffac94" if self.log_error else MINT)
 
+    def switch_market(self, event=None):
+        try:
+            self.market.select(MODES[self.market_choice.current()])
+        except OSError:
+            self.note.config(text=self.tr("Cannot save league.", "Nie zapisano ligi."))
+        self.update_market()
+
+    def update_market(self):
+        self.book = self.market.book(self.manual)
+        self.market_status()
+        self.recalculate()
+
+    def market_status(self):
+        market, tr = self.market, self.tr
+        snap = market.snapshot
+        if market.mode == "Manual":
+            message = tr("Manual prices", "Ceny ręczne")
+        elif snap:
+            stamp = datetime.fromtimestamp(snap["fetched"]).strftime("%d.%m %H:%M")
+            message = f"Scout · {snap['league']} · {stamp}"
+            if market.failed:
+                message += tr(" · cached", " · zapisane")
+            elif market.job:
+                message += " …"
+            elif not snap.get("essences"):
+                message += tr(" · no essences", " · bez esencji")
+        elif market.failed:
+            message = tr("Scout unavailable · retry in 30 min", "Scout niedostępny · ponowienie za 30 min")
+        else:
+            message = tr("PoE2 Scout · loading prices…", "PoE2 Scout · pobieranie cen…")
+        self.market_note.config(text=message, fg=GOLD if market.failed else MUTED)
+
     def refresh_language(self):
+        self.market_choice.config(values=(*MODES[:-1], self.tr("Manual", "Ręcznie")))
+        self.market_choice.current(MODES.index(self.market.mode))
+        self.market_status()
         self.log_status()
         self.root.title(self.tr("PoE2  ·  Bows", "PoE2  ·  Łuki"))
         self.brand.config(text=self.tr("POE 2    /    BOWS", "POE 2    /    ŁUKI"))
@@ -336,6 +382,11 @@ class QuickBow:
 
     def poll(self):
         self.root.after(80, self.poll)
+        if self.market.tick():
+            if self.market.job:
+                self.market_status()
+            else:
+                self.update_market()
         if self.active:
             self.read_clipboard()
         if self.job and self.job.done():
@@ -478,7 +529,7 @@ class QuickBow:
             self.result(self.tr("Choose a goal", "Wybierz cel"), self.tr("Select a modifier and tier, then click Add.", "Wskaż mod i tier poniżej, następnie kliknij Dodaj."))
         else:
             self.result(self.tr("Calculating…", "Obliczam…"), self.tr("Estimate based on the local catalog", "Szacunek na podstawie lokalnego katalogu"))
-            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals), price_set(self.book, self.item))
+            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals), price_set(self.book, self.item), self.book.get("source"))
 
     def close(self):
         self.worker.shutdown(wait=False, cancel_futures=True)

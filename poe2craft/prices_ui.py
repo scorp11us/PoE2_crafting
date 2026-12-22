@@ -35,6 +35,12 @@ def editor(app):
         app.note.config(text=tr("Copy a bow before setting prices.", "Skopiuj łuk przed ustawieniem cen."))
         return
     key = base_key(item)
+    auto = app.market.mode != "Manual"
+    snapshot = app.market.snapshot
+    if auto and not snapshot:
+        app.market_status()
+        app.note.config(text=tr("Wait for Scout or choose Manual.", "Poczekaj na Scout lub wybierz Ręcznie."))
+        return
     window = tk.Toplevel(app.root)
     window.title(tr("Prices • Ex per unit", "Ceny • Ex za sztukę"))
     window.transient(app.root)
@@ -46,6 +52,9 @@ def editor(app):
               font=("Segoe UI", 11, "bold")).pack(anchor="w")
     ttk.Label(pane, text=tr("Normal base price applies to this bow type and iLvl only.\nCurrency prices apply to all bows.",
                             "Cena bazy Normal dotyczy tego typu łuku i iLvl.\nCeny walut są wspólne dla wszystkich łuków.")).pack(anchor="w", pady=6)
+    if auto:
+        ttk.Label(pane, text=f"PoE2 Scout · {snapshot['league']}   /   "
+                  + tr("Enter only the base price.", "Wpisz tylko cenę bazy.")).pack(anchor="w")
     tabs = ttk.Notebook(pane)
     tabs.pack(fill="x")
     rates = app.book.get("rates", {})
@@ -66,12 +75,18 @@ def editor(app):
             entry.grid(row=i, column=1, padx=8)
             fields[code] = entry
             entry.insert(0, app.book.get("bases", {}).get(key, "") if code == "base" else rates.get(code, ""))
+            if auto and code != "base":
+                entry.configure(state="readonly")
+    fields["base"].focus_set()
     ttk.Label(pane, text=tr("Alchemy and essences are optional. Blank = excluded.\nUse 0 for a free base. Other prices must be positive.",
                             "Alchemy i esencje są opcjonalne. Puste pole pomija opcję.\nDarmowa baza = 0. Pozostałe ceny muszą być dodatnie.")).pack(anchor="w", pady=5)
     error = ttk.Label(pane, foreground="#ac3030")
     error.pack(anchor="w")
 
     def save(disable=False):
+        if auto and app.market.snapshot is not snapshot:
+            error.config(text=tr("Prices changed. Reopen Prices.", "Ceny się zmieniły. Otwórz Ceny ponownie."))
+            return
         bases = dict(app.book.get("bases", {}))
         if disable:
             bases.pop(key, None)
@@ -85,6 +100,12 @@ def editor(app):
             bases[key] = values.pop("base")
         book = dict(bases=bases, rates=values)
         try:
+            if auto:
+                app.market.bases[snapshot["league"]] = bases
+                app.market.save()
+                window.destroy()
+                app.update_market()
+                return
             app.price_path.parent.mkdir(exist_ok=True, parents=True)
             tmp = app.price_path.with_suffix(".tmp")
             tmp.write_text(json.dumps(book), encoding="utf-8")
@@ -92,7 +113,7 @@ def editor(app):
         except OSError:
             error.config(text=tr("Could not save prices.", "Nie udało się zapisać cen."))
             return
-        app.book = book
+        app.manual = app.book = book
         window.destroy()
         app.recalculate()
 

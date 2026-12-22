@@ -1,6 +1,6 @@
 # PoE2 Crafting Analyzer
 
-The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models ordinary crafting plus graded bow currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. A first desktop workbench is available for non-unique bows.
+The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models ordinary crafting plus graded bow currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. The CLI runs offline except for requested price downloads. The Windows overlay fetches Scout prices automatically unless set to Manual. A first desktop workbench is available for non-unique bows.
 
 ## Run locally
 
@@ -130,7 +130,7 @@ python -m poe2craft cost examples/weapon-crossbow.txt --league Demo --source loc
 
 ### Occasional PoE2 Scout lookup
 
-Only `scout-update` contacts [PoE2 Scout](https://api.poe2scout.com/swagger/index.html). It requests a single currency category in Exalted Orbs for the chosen league, with no login, email or API key. The next two commands work offline against the saved snapshot.
+In the CLI, `scout-update` contacts [PoE2 Scout](https://api.poe2scout.com/swagger/index.html). It requests a single currency category in Exalted Orbs for the chosen league, with no login, email or API key. The next two commands work offline against the saved snapshot.
 
 ```powershell
 python -m poe2craft scout-update --league Standard
@@ -138,7 +138,7 @@ python -m poe2craft rates --league Standard --source scout --limit 1
 python -m poe2craft cost examples/weapon-crossbow.txt --league Standard --source scout --plan exalt exalt exalt --mod IncreaseSocketedGemLevel --tier 1 --base-cost 2 --budget 100 --trials 100000 --seed 42 --summary
 ```
 
-Replace Standard with the exact league name. The example starting price and budget are assumptions. Repeat requests for a league reuse its local snapshot for six hours. There is no timer, and `--refresh` is unavailable with Scout. For sustained use, [Scout requests contact details](https://github.com/poe2scout/poe2scout#api) in the User-Agent. This integration is intended for occasional manual checks.
+Replace Standard with the exact league name. The example starting price and budget are assumptions. Repeat requests for a league reuse its local snapshot for six hours. The CLI has no timer, and `--refresh` is unavailable with Scout. For sustained use, [Scout requests contact details](https://github.com/poe2scout/poe2scout#api) in the User-Agent. The CLI workflow is for occasional manual checks.
 
 ### Official exchange and offline examples
 
@@ -201,6 +201,8 @@ The Windows build embeds the audited bow 1.0 comparison profile. With one outsta
 
 ### Optional cost comparison in the overlay
 
-Copy a bow, choose goals and open **Prices**. Enter the cost in Ex of a new Normal bow of this type and item level, plus unit prices for Transmutation, Augmentation, Regal, Chaos and Annulment. Exalted is 1. Alchemy and essence entries are optional. Empty optional entries exclude those routes. Price inputs accept a decimal comma or point. The base can cost zero. Rates are manual, shared across bows and saved in %LOCALAPPDATA%/PoE2Craft/prices.json. Base prices are keyed by base ID and iLvl. Disable the comparison for an individual base from the same window.
+The portable overlay defaults to Auto (current non-HC league reported by PoE2 Scout). Choose Auto HC, Standard, Hardcore or Manual in the bottom selector. Automatic mode requests public league, currency and essence data in the background. No clipboard contents, goals, history or account details are sent. Quotes are in Ex per unit, with Exalted fixed at 1. The timestamp is local retrieval time. Refresh is every six hours while running or on launch if due. Failed core downloads keep the last snapshot for that mode and retry after 30 minutes. Missing optional rates are excluded. Check the displayed league and cached status before spending currency.
+
+Copy a bow, choose goals and open **Prices**. Enter only the cost in Ex of a new Normal bow of this type and item level (0 if free). Save to compare. Scout data and base prices per league, base ID and iLvl are kept in %LOCALAPPDATA%/PoE2Craft/scout.json. Manual mode retains its own rates and bases in prices.json, accepts decimal commas or points and does not start Scout requests. Disable a base comparison from the same dialog. The local history records the league, retrieval time and rates when calculating costs.
 
 For unfinished Rare bows the overlay compares expected future spending among priced routes. It ignores money already spent, resale, implicit differences and trading time. A restart buys another identical-type Normal base on every attempt. The model picks a fixed add-only route (including matching priced Magic essences) or an optional single Alchemy per base. Expected restart spend is mean attempt spend divided by success probability. The current bow can use a fixed addition route or up to two repair moves (Chaos, Annulment or eligible priced Perfect Essence first, then Chaos, Exalted or restart depending on the outcome). The cost of either attempt includes the probability of failure multiplied by expected restart spend. A new copy recalculates from that state. The two-move horizon is per comparison. This is an estimate over the supported actions, not a budget cap. Each displayed decision logs the prices and compared costs in the local history.

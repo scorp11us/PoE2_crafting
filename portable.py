@@ -11,12 +11,12 @@ from poe2craft.database import open_catalog
 from poe2craft.quickbow import QuickBow
 
 
-def check(root, db, catalog, settings):
+def check(root, db, catalog, settings, live=False):
     sample = (Path(__file__).parent / ("" if getattr(sys, "frozen", False) else "examples") / "heavy-bow-65.txt").read_text(encoding="utf-8")
     root.clipboard_get = lambda: sample.replace("\n", "\r\n")
     number = 1
     program_dir = settings.parent / "program"
-    ui = QuickBow(root, db, catalog, settings, history_dir=program_dir, sequence=lambda: number)
+    ui = QuickBow(root, db, catalog, settings, history_dir=program_dir, sequence=lambda: number, online=False)
     assert ui.history.path == program_dir / "craft-history.jsonl"
     root.deiconify()
     root.update()
@@ -110,6 +110,30 @@ def check(root, db, catalog, settings):
         assert "Nowa baza" in ui.next["text"], ui.next["text"]
         assert ui.displayed["decision"]["economy"]["best"]["kind"] == "restart"
         assert ui.price_path.is_file()
+        if live:
+            ui.market_choice.current(0)
+            ui.switch_market()
+            ui.poll()
+            assert ui.market.job
+            ui.market.job[1].result(timeout=75)
+            ui.poll()
+            assert ui.market.snapshot and ui.book["rates"]["annul"]
+            assert ui.job
+            ui.job.result(timeout=30)
+            ui.poll()
+            ui.price_button.invoke()
+            window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+            pane = window.winfo_children()[0]
+            tabs = next(w for w in pane.winfo_children() if w.winfo_class() == "TNotebook")
+            fields = [w for w in tabs.winfo_children()[0].winfo_children() if w.winfo_class() == "TEntry"]
+            assert fields[0].get() == "" and fields[1].get() == ui.book["rates"]["transmute"]
+            fields[0].insert(0, "1")
+            pane.winfo_children()[-1].winfo_children()[-1].invoke()
+            ui.job.result(timeout=30)
+            ui.poll()
+            economy = ui.displayed["decision"]["economy"]
+            assert economy["source"]["league"] == ui.market.snapshot["league"]
+            assert economy["prices"]["chaos"] == ui.book["rates"]["chaos"]
     ui.close()
 
 
@@ -118,14 +142,15 @@ def main():
     catalog = folder / "poe2.sqlite3"
     root = tk.Tk()
     root.withdraw()
-    testing = sys.argv[1:] == ["--self-test"]
+    live = sys.argv[1:] == ["--scout-test"]
+    testing = live or sys.argv[1:] == ["--self-test"]
     try:
         if not catalog.is_file():
             raise FileNotFoundError("Bow catalog not found.")
         with open_catalog(catalog) as db:
             if testing:
                 with tempfile.TemporaryDirectory() as tmp:
-                    check(root, db, catalog, Path(tmp) / "goals.json")
+                    check(root, db, catalog, Path(tmp) / "goals.json", live)
                 return 0
             settings = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PoE2Craft" / "goals.json"
             # PyInstaller extracts __file__ to a temporary directory on each run.

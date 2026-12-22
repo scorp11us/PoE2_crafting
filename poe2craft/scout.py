@@ -1,4 +1,4 @@
-"""Occasional, explicit PoE2 Scout downloads and offline quote history."""
+"""PoE2 Scout public currency and league data."""
 
 from datetime import datetime, timezone
 import json
@@ -21,10 +21,14 @@ def _league(value):
     return value
 
 
-def _fetch(league):
+def _fetch(league, category="currency"):
     url = (ENDPOINT + quote(league, safe="") + "/Currencies/ByCategory"
-           "?category=currency&perPage=100&referenceCurrency=exalted&dataPoints=7&frequencyHours=6")
-    request = Request(url, headers={"User-Agent": "PoE2Craft/1.0 (manual currency lookup)",
+           f"?category={category}&perPage=100&referenceCurrency=exalted&dataPoints=7&frequencyHours=6")
+    return _request(url)
+
+
+def _request(url):
+    request = Request(url, headers={"User-Agent": "PoE2Craft/1.0 (currency lookup)",
                                     "Accept": "application/json"})
     try:
         with urlopen(request, timeout=20) as response:
@@ -57,7 +61,7 @@ def _last_point(logs):
     return latest
 
 
-def _quotes(data):
+def _quotes(data, currencies=CURRENCIES):
     if (not isinstance(data, dict) or not isinstance(data.get("Items"), list)
             or str(data.get("CurrentPage")) != "1" or str(data.get("Pages")) != "1"
             or str(data.get("Total")) != str(len(data["Items"]))):
@@ -67,7 +71,7 @@ def _quotes(data):
     for item in data["Items"]:
         if not isinstance(item, dict) or not isinstance(item.get("BaseItemTypeId"), str):
             raise ValueError("Invalid Scout currency record")
-        currency = CURRENCIES.get(item["BaseItemTypeId"])
+        currency = currencies.get(item["BaseItemTypeId"])
         if currency is None:
             continue
         if currency in seen:
