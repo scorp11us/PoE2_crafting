@@ -185,6 +185,12 @@ The integration tests compare the Flexed Crossbow query with source JSON at four
 
 ## Portable Windows build
 
-Run `portable-out/PoE2-Bow.exe` by itself. The always-on-top panel previews copied English bows automatically. Pause clipboard reading with the Ctrl+C button. Choose a modifier and worst accepted tier, then click **Add / update**. Select a goal and click **Remove** to remove it. Choose English (default) or Polski in the top right. Goals and language persist in %LOCALAPPDATA%/PoE2Craft/goals.json and language.txt. Game text and modifier names stay in English. Clipboard items and craft history are not saved by this panel. The standalone preview uses the default adaptive planner without exchange prices or session tracking. The full workshop remains available via the desktop command.
+Run `portable-out/PoE2-Bow.exe` by itself. The always-on-top panel previews copied English bows automatically. Pause clipboard reading with the Ctrl+C button. Choose a modifier and worst accepted tier, then click **Add / update**. Select a goal and click **Remove** to remove it. Choose English (default) or Polski in the top right. Goals and language persist in %LOCALAPPDATA%/PoE2Craft/goals.json and language.txt. Game text and modifier names stay in English. The standalone preview uses the default adaptive planner without exchange prices.
+
+### Local copy history
+
+While active, the overlay checks Windows clipboard changes every 80 ms. Each observed, recognized bow copy appends its full English item text (including any notes), parsed stats, goals, UTC time, catalog metadata and previous displayed guidance to `%LOCALAPPDATA%/PoE2Craft/craft-history.jsonl`. Display events link recalculations, estimates and alternatives by copy_id. Recopying an identical bow counts as another observation. Startup and resume preview the existing clipboard without counting a copy. The top Ctrl+C button pauses reading and logging. The counter shows successful copies this run. Keep the file local and delete it with the app closed to clear history.
+
+A copy is an observation. Neither a currency use nor continuity of item identity is confirmed. Copies overwritten between reads can be missed. For analysis, copy before starting and after each roll and check the counter before continuing. The full workshop remains available via the desktop command.
 
 Build from PowerShell with Python 3.15 x64 including Tk, PyInstaller 6.22.3 and the reference archive above via `.\build-portable.ps1`. The build embeds a fresh catalog. Run the EXE with --self-test to test a simulated clipboard, goal selection and recalculation with temporary settings.

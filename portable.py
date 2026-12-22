@@ -1,4 +1,5 @@
 """Standalone Windows overlay with an embedded, clean catalog."""
+import json
 import os
 from pathlib import Path
 import sys
@@ -13,12 +14,18 @@ from poe2craft.quickbow import QuickBow
 def check(root, db, catalog, settings):
     sample = (Path(__file__).parent / ("" if getattr(sys, "frozen", False) else "examples") / "heavy-bow-65.txt").read_text(encoding="utf-8")
     root.clipboard_get = lambda: sample.replace("\n", "\r\n")
-    ui = QuickBow(root, db, catalog, settings)
+    number = 1
+    ui = QuickBow(root, db, catalog, settings, sequence=lambda: number)
     root.deiconify()
     root.update()
     assert root.winfo_viewable() and ui.title["text"] == "Heavy Bow"
     assert "69 pDPS" in ui.details.get("1.0", "1.end")
     assert "Mark Skills" in ui.details.get("2.0", "2.end")
+    assert not ui.history.path.exists()
+    number += 1
+    ui.poll()
+    ui.poll()
+    assert ui.history.count == 1
     ui.mod.current(next(i for i, rs in enumerate(ui.options.values()) if rs[0]["group_id"] == "AdditionalArrows"))
     ui.tiers()
     ui.tier.current(1)
@@ -26,6 +33,7 @@ def check(root, db, catalog, settings):
     ui.job.result(timeout=30)
     ui.poll()
     assert "82" in ui.next["text"], ui.next["text"]
+    number += 1
     root.clipboard_get = lambda: sample.replace("65", "85")
     ui.poll()
     ui.job.result(timeout=30)
@@ -38,6 +46,29 @@ def check(root, db, catalog, settings):
     assert ui.preference.read_text() == "Polski"
     assert ui.tier.current() == 1
     assert "Szansa" in ui.hint["text"], ui.hint["text"]
+    assert ui.history.count == 2
+    number += 1
+    ui.poll()
+    assert ui.history.count == 3
+    ui.job.result(timeout=30)
+    ui.poll()
+    root.clipboard_get = lambda: "private unrelated clipboard text"
+    number += 1
+    ui.poll()
+    ui.pause()
+    root.clipboard_get = lambda: sample
+    number += 1
+    ui.poll()
+    ui.pause()
+    ui.poll()
+    assert ui.history.count == 3
+    raw = ui.history.path.read_text(encoding="utf-8")
+    assert "private unrelated" not in raw
+    events = [json.loads(line) for line in raw.splitlines()]
+    copies = [row for row in events if row["event"] == "copy"]
+    assert copies[1]["before"]["decision"]["minimum_ilvl"] == 82
+    assert copies[2]["before"]["decision"]["plan"]["first"]
+    assert copies[2]["previous_copy"] == copies[1]["copy_id"]
     ui.targets.selection_set(0)
     ui.remove()
     assert not ui.goals

@@ -6,6 +6,7 @@ from tkinter import ttk
 from concurrent.futures import ThreadPoolExecutor
 
 from .advisor import advise
+from .craftlog import CraftLog, clipboard_sequence, decision
 from .analysis import analyze_item
 from .catalog import normal_pool, snapshot_info
 from .database import open_catalog
@@ -60,14 +61,21 @@ def recommendation(report, english=False):
 
 
 class QuickBow:
-    def __init__(self, root, db, catalog, settings):
+    def __init__(self, root, db, catalog, settings, sequence=clipboard_sequence):
         self.root, self.db, self.catalog, self.settings = root, db, catalog, settings
         self.preference = settings.with_name("language.txt")
         try:
             self.english = self.preference.read_text(encoding="utf-8").strip() != "Polski"
         except OSError:
             self.english = True
-        self.snapshot = snapshot_info(db, None)["id"]
+        info = snapshot_info(db)
+        self.snapshot = info["id"]
+        self.history = CraftLog(settings.with_name("craft-history.jsonl"), info)
+        self.sequence = sequence
+        self.last_sequence = None
+        self.initial = self.sequence()
+        self.displayed = None
+        self.log_error = False
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.job = None
         self.text = self.seen = ""
@@ -171,6 +179,7 @@ class QuickBow:
         self.tier = ttk.Combobox(bar, state="readonly", width=24, height=10)
         self.tier.pack(side="left")
         self.note = line(body, "", MUTED, 9)
+        self.log_state = line(body, "", MINT, 9)
         self.refresh_language()
         root.update_idletasks()
         root.geometry(f"+{max(0, root.winfo_screenwidth()-root.winfo_reqwidth()-40)}+60")
@@ -188,7 +197,18 @@ class QuickBow:
         except OSError:
             self.note.config(text=self.tr("Language not saved.", "Nie zapisano języka."))
 
+    def log_status(self):
+        if self.log_error:
+            text = self.tr("History write failed. Check disk access.", "Błąd zapisu historii. Sprawdź dostęp do dysku.")
+        elif self.active:
+            text = self.tr("●  Local history  ·  Copies this run", "●  Historia lokalna  ·  Kopie od uruchomienia")
+            text += f"  {self.history.count}"
+        else:
+            text = self.tr("History paused", "Historia wstrzymana")
+        self.log_state.config(text=text, fg="#ffac94" if self.log_error else MINT)
+
     def refresh_language(self):
+        self.log_status()
         self.root.title(self.tr("PoE2  ·  Bows", "PoE2  ·  Łuki"))
         self.brand.config(text=self.tr("POE 2    /    BOWS", "POE 2    /    ŁUKI"))
         self.step.config(text=self.tr("NEXT STEP", "NASTĘPNY RUCH"))
@@ -207,24 +227,53 @@ class QuickBow:
     def pause(self):
         self.active = not self.active
         self.toggle.config(text="●  Ctrl+C" if self.active else self.tr("▷  Resume", "▷  Wznów"), fg=MINT if self.active else GOLD)
-        self.seen = ""
+        self.log_status()
+        if self.active:
+            self.initial = self.sequence()
+            self.last_sequence = None
+            self.history.current = self.history.previous = None
+
+    def read_clipboard(self):
+        number = self.sequence()
+        if number and number == self.last_sequence:
+            return
+        try:
+            text = clipboard_bow(self.root.clipboard_get())
+        except tk.TclError:
+            return
+        if number and self.sequence() != number:
+            return
+        initial, self.initial = self.initial == number, -1
+        self.last_sequence = number
+        if not text:
+            self.seen = ""
+            return
+        if not number and self.seen == text:
+            return
+        self.seen = text
+        before = self.displayed
+        self.history.current = None
+        self.load(text)
+        if not initial:
+            try:
+                self.history.copy(self.item, text, self.goals, before)
+                self.history.display(self.displayed)
+                if self.history.current:
+                    self.log_error = False
+            except OSError:
+                self.log_error = True
+            self.log_status()
 
     def poll(self):
-        self.root.after(400, self.poll)
+        self.root.after(80, self.poll)
         if self.active:
-            try:
-                text = clipboard_bow(self.root.clipboard_get())
-            except tk.TclError:
-                text = ""
-            if text and text != self.seen:
-                self.seen = text
-                self.load(text)
+            self.read_clipboard()
         if self.job and self.job.done():
             job, self.job = self.job, None
             try:
                 report = job.result()
                 self.render(report["goals"])
-                self.result(*recommendation(report, self.english))
+                self.result(*recommendation(report, self.english), report=report)
             except (ValueError, sqlite3.Error) as exc:
                 self.result(self.tr("Unable to evaluate plan", "Nie można ocenić planu"), str(exc)[:120])
 
@@ -329,9 +378,19 @@ class QuickBow:
             if met:
                 self.targets.itemconfig(i, fg=MINT)
 
-    def result(self, title, hint):
+    def result(self, title, hint, report=None):
         self.next.config(text=title)
         self.hint.config(text=hint)
+        self.displayed = dict(title=title, hint=hint, goals=list(self.goals),
+                              base=self.item["base"] if self.item else None,
+                              item_level=self.item["item_level"] if self.item else None,
+                              decision=decision(report) if report else None)
+        if self.active:
+            try:
+                self.history.display(self.displayed)
+            except OSError:
+                self.log_error = True
+                self.log_status()
 
     def recalculate(self):
         if self.job:
