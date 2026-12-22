@@ -187,3 +187,24 @@ Szansa adaptacyjna nie uwzględnia późniejszej naprawy ani nowej bazy.
 Przy nieznanym saldzie rekomendacja budżetowa jest wstrzymywana.
 W trybie Compare część przewagi może wynikać z łączenia klas orbów.
 Szczegóły i założenia zapisano w docs/adaptive.md.
+
+2026-12-22 | PLAN-021 | CZĘŚCIOWO ROZWIĄZANE | Naprawy w strategii adaptacyjnej
+Analiza uwzględnia dodawanie modów, maksymalnie dwie operacje Annulment
+lub Chaos na pierwszym łuku i jedną nową bazę Normal. Na nowej bazie
+planowane jest wyłącznie dodawanie modów. Model nie obejmuje kolejnych
+zakupów. Wymianę potwierdza się przez restart. Wydatki oraz wykorzystane
+omeny są zachowane. Usunięcie ostatniego moda przez Annulment pominięto,
+ponieważ parser nie akceptuje Rare bez modów jawnych. Identycznego wyniku
+Chaos Orb nie można rozpoznać z samej kopii przedmiotu.
+
+2026-12-22 | DATA-022 | OTWARTE | Weryfikacja mechanik naprawy
+Pośrednik sieciowy ponownie zwrócił HTTP 403 dla Orb of Annulment
+i Chaos Orb w PoE2DB. Opisy RePoE 6e752dd potwierdzają zakres działania,
+ale nie podają prawdopodobieństw. Źródła i ograniczenia w docs/adaptive.md.
+
+2026-12-22 | PERF-023 | CZĘŚCIOWO ROZWIĄZANE | Koszt liczenia napraw
+Dla Normal Dualstring Bow iLvl 82 z celem Attack Speed T2, budżetem
+10 Ex, dwiema naprawami i możliwością zakupu bazy obliczenia trwały
+około 37 sekund. Samo grupowanie budżetów nie wystarczyło. Po połączeniu
+równoważnych stanów modów czas spadł do około 11 sekund przy identycznym
+wyniku modelu. Duże porównania mogą nadal powodować oczekiwanie w oknie.

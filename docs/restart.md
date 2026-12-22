@@ -1,5 +1,7 @@
 # Bow repair, replacement and essence upgrades
 
+This page describes the separate fixed-mode comparisons. For a single decision across additions, repairs and buying a new base, see [Adaptive plan](adaptive.md#continue-repair-or-start-over).
+
 The examples use synthetic bow text and fictional Exalted Orb prices. Run them after importing a [bow catalog](../README.md#bow-crafting-advisor). For essences include extras.json in the import.
 
 ```powershell

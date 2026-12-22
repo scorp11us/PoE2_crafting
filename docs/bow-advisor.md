@@ -76,6 +76,8 @@ In each JSON strategy, `steps[].reach` is the probability of using that action. 
 
 ## Recovery of blocked rare bows
 
+With **Adaptive plan** enabled, the advisor can combine additions with two priced repairs and one replacement. See [how to record a replacement](adaptive.md#continue-repair-or-start-over). The following standalone estimates are available with **Adaptive plan** cleared.
+
 When the remaining required goals cannot fit because of slots or modifier families, the advisor checks one Orb of Annulment or Chaos Orb operation. Chaos follows the selected grade. Compare includes all three grades. In **Advisor omens** select Sinistral (prefix) or Dextral (suffix) Annulment or Erasure to compare side-restricted removal. Erasure restricts removal only. Chaos replacement uses all eligible sides and may roll the removed family again.
 
 ```powershell

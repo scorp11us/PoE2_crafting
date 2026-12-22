@@ -276,3 +276,12 @@ Unikaty są poza zakresem. Kolejne klasy dodamy później. Wycena na samym końc
 Problemy i ich rozwiązania zapisuj w log_error.txt. Zmiany testuj i zapisuj w GitHub.
 Pierwsze okno Tk uruchamia python -m poe2craft desktop po imporcie katalogu.
 Szczegóły modelu i sesji opisuje docs/bow-advisor.md. Tauri pozostaje celem.
+
+### 15. Kontynuacja i synchronizacja pracy
+
+Gdy zbliżasz się do limitu tokenów, uprzedź użytkownika po polsku.
+Zostaw zapas na dokończenie bieżącej zmiany, testy, commit i synchronizację
+dostępnej kopii roboczej z GitHubem w potrzebnym kierunku. Sprawdź stan
+lokalnych zmian przed pobraniem i nie nadpisuj pracy użytkownika.
+Po wysłaniu porównaj lokalny identyfikator commitu z gałęzią docelową
+na GitHubie. Podaj krótki stan prac i ewentualne przeszkody.

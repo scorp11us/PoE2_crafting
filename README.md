@@ -27,7 +27,7 @@ The optional [1.0 bow comparison profile](docs/alternative-sources.md) checks Re
 
 After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or compare the synthetic example offline.
 
-The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It shows how each possible roll changes the next action and the chance to finish on this bow. For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
+The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It compares continuing with additions, repairing a Rare bow and buying one replacement. Enter Annulment or Chaos prices to enable repairs and **Fresh** to enable replacement. See the [worked example](docs/adaptive.md#continue-repair-or-start-over). For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
 
 ```powershell
 python -m poe2craft desktop
@@ -37,6 +37,7 @@ python -m poe2craft advise examples/bow.txt examples/bow.json --summary
 python -m poe2craft advise examples/bow.txt examples/bow-omens.json --summary
 python -m poe2craft advise examples/bow-blocked.txt examples/bow-recovery.json --summary
 python -m poe2craft advise examples/bow-blocked.txt examples/bow-restart.json --summary
+python -m poe2craft advise examples/bow-blocked.txt examples/bow-rescue.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-essences.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-two-omens.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-adaptive.json --summary

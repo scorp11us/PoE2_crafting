@@ -9,7 +9,7 @@ from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
 from .bow_profile import PROFILE
 from .bows import DISPUTED
-from .currency import FLOORS, ROLLS, TRACKABLE
+from .currency import CHAOS, FLOORS, ROLLS, TRACKABLE
 from .omens import COMBINATIONS, OMENS, expand_prices, label as action_label, variants
 from .restart import budget_pick, compare_repairs
 from .recovery import _fits, recovery_options
@@ -261,22 +261,30 @@ def _draw_pools(db, snapshot, item, rows, flag, omens, essences, warnings):
 
 def update_adaptive(db, report, config, prices, remaining):
     """Replan after the ledger has accounted for the latest observed action."""
-    if not config.get("adaptive") or report["status"] != "ready":
+    if not config.get("adaptive") or report["status"] == "complete":
         return
     if config.get("budget") is not None and remaining is None:
         report["adaptive"] = {"unavailable": "Remaining budget unknown. Check unconfirmed actions and missing prices."}
         return
     item = report["item"]
     snapshot = item["snapshot_id"]
-    rows = normal_pool(db, snapshot, item["base_id"], item["item_level"],
-                       blocked_families=item["blocked_families"])
+    # Removal reopens families. Build pools including the current modifiers,
+    # then let the solver exclude occupied families separately in each state.
+    rows = normal_pool(db, snapshot, item["base_id"], item["item_level"])
     flag = _goal_flag(report["goals"])
-    pools, limits, _, _ = _draw_pools(db, snapshot, item, rows, flag, config.get("omens") or [],
-                                      config.get("essences") or [], [])
-    used = sum(n for code, n in report["ledger"]["confirmed"].items() if code in OMENS)
-    left = max(0, config.get("omen_limit", 1) - used)
+    omens = config.get("omens") or []
+    blank = dict(item, rarity="normal", matched_counts=Counter())
+    pools, limits, _, _ = _draw_pools(db, snapshot, blank, rows, flag, omens, config.get("essences") or [], [])
+    counts = report.get("ledger", {}).get("confirmed", {})
+    left = max(0, config.get("omen_limit", 1) - sum(n for code, n in counts.items() if code in OMENS))
+    used = sum(n for code, n in counts.items() if code == "annul" or code in CHAOS)
+    repairs = max(0, 2 - used)
+    fresh = config.get("fresh_base_cost")
+    if counts.get("restart"):
+        fresh, repairs = None, 0
     report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
-                                   prices, remaining, left)
+                                   prices, remaining, left, omens=omens, repairs=repairs,
+                                   fresh=None if fresh is None else _amount(fresh))
 
 
 def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",
@@ -355,6 +363,15 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
                                   "Verify this target before spending currency.")
     if present & required == required:
         return dict(result, status="complete")
+
+    def finish(status):
+        result["status"] = status
+        if adaptive:
+            config = dict(adaptive=True, grade=grade, omens=omens, essences=essences,
+                          omen_limit=omen_limit, fresh_base_cost=fresh_base_cost, budget=budget)
+            update_adaptive(db, result, config, prices, None if funds is None else funds - base)
+        return result
+
     pools, limits, choices, enabled = _draw_pools(
         db, snapshot, item, rows, flag, omens, essences, result["warnings"])
     needed = [choices[1 << i] for i, g in enumerate(goals)
@@ -372,7 +389,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             result.update(compare_repairs(db, snapshot, text, item, catalog, flag, required,
                                           grade, omens, prices, result["recovery"], fresh, omen_limit))
             budget_pick(result, None if funds is None else funds - base)
-        return dict(result, status="blocked")
+        return finish("blocked")
     stepper = _stepper(pools, limits, required, present, len(goals))
     seen_routes = set()
     for plan in _paths(item["rarity"], {r: sum(v) for r, v in limits.items()}):
@@ -390,7 +407,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
                         result["strategies"].append(strategy)
     strategies = result["strategies"]
     if not strategies:
-        return dict(result, status="blocked")
+        return finish("blocked")
 
     def rank(strategy):
         def score(priority):
@@ -415,10 +432,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             result[label] = min(strategies, key=lambda s: s[field])["plan"]
     if all(s["budget_chance"] for s in strategies):
         result["best_budget"] = max(strategies, key=lambda s: s["budget_chance"]["lower"])["plan"]
-    if adaptive:
-        result["adaptive"] = recommend(result, pools, limits, rows, flag, grade, prices,
-                                       None if funds is None else funds - base, omen_limit)
-    return dict(result, status="ready")
+    return finish("ready")
 
 
 def summary(report):
@@ -446,6 +460,11 @@ def summary(report):
         mark = "Met" if g["met"] else "Open"
         tier = f"T{g['tier']} or better" if g.get("tier") else "any tier"
         lines.append(f"{mark}   {g['label']}   {tier}   {g['priority']}   iLvl ≥ {g['minimum_ilvl']}")
+    if "adaptive" in report:
+        lines.extend(summary_lines(report))
+        if "unavailable" in report["adaptive"] and report.get("recovery"):
+            lines.append("Check repair prices and confirmed uses. Disable Adaptive plan for one-step estimates.")
+        return "\n".join(lines)
     if report["status"] != "ready":
         lines.append("Required goals met. Stop." if report["status"] == "complete" else
                      "No add-only route. Check item level, occupied slots and families.")
@@ -494,9 +513,6 @@ def summary(report):
                 lines.append(f"Finish {option['complete']:.5%}   Open {option['open']:.4%}   "
                              f"Still blocked {option['blocked']:.4%}   Removal risk {option['risk']:.4%}")
             lines.append("Copy the bow again after one operation to update the plan.")
-        return "\n".join(lines)
-    if "adaptive" in report:
-        lines.extend(summary_lines(report))
         return "\n".join(lines)
     best = report["strategies"][0]
     if "affordable" in report:

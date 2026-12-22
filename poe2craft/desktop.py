@@ -39,6 +39,8 @@ class Workbench:
         self.show("Choose a bow and add required goals.\n\n"
                   "Set Advisor grade to compare ordinary, Greater and Perfect orbs. "
                   "Use the currency menu for individual actions. Rates below apply to standard orbs only. Estimates rely on unverified weights.\n\n"
+                  "In Adaptive plan, price Annulment or Chaos under Other rates to include repairs. "
+                  "Enter Fresh to compare a replacement Normal bow.\n\n"
                   "Start saves the item and goals locally. Copy the same bow after each roll. "
                   "Clipboard monitoring is optional. Only recognized item changes are saved.")
         self.bows = bow_list(db, self.snapshot)
@@ -139,7 +141,7 @@ class Workbench:
         ttk.Checkbutton(bar, text="Adaptive plan", variable=self.adaptive).pack(side="left", padx=5)
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=6)
-        self.action = combo(bar, ["Infer", *TRACKABLE, *COMBINATIONS], 32)
+        self.action = combo(bar, ["Infer", "restart", *TRACKABLE, *COMBINATIONS], 32)
         button(bar, "Record result", self.record)
         button(bar, "Confirm last", self.confirm)
         self.pin = tk.BooleanVar()
@@ -293,6 +295,8 @@ class Workbench:
         self.show("Unverified base data\n" + json.dumps(base, indent=2))
 
     def currency(self):
+        if self.action.get() == "restart":
+            raise ValueError("Use Preview with a Fresh price to compare a replacement bow")
         if self.action.get() == "Infer":
             raise ValueError("Select a currency in the Record result row first")
         action, omen = COMBINATIONS.get(self.action.get(), (self.action.get(), None))

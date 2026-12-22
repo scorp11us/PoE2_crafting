@@ -173,7 +173,7 @@ def main():
     update_item = commands.add_parser("observe", help="Record a bow and recalculate plans")
     update_item.add_argument("session", type=int)
     update_item.add_argument("file", type=Path)
-    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS])
+    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS, "restart"])
     material = commands.add_parser("spend", help="Log an additional expense without changing the item")
     material.add_argument("session", type=int)
     material.add_argument("name")

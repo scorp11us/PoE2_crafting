@@ -36,7 +36,7 @@ def _mods(item):
     return result
 
 
-def _transition(db, snapshot, previous_text, old, new, confirm):
+def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
     if any(old[k] != new[k] for k in ("base_id", "item_level")):
         raise ValueError("Different base or item level. Start a new session.")
     before, after = _mods(old), _mods(new)
@@ -48,7 +48,17 @@ def _transition(db, snapshot, previous_text, old, new, confirm):
     if unchanged and len(added) == 1 and not removed and not added[0][-1]:
         action = next((op["action"] for op in old["operation_preview"]
                        if op["result_rarity"] == new["rarity"]), None)
-    if confirm is not None:
+    if confirm == "restart":
+        config = json.loads(db.execute("SELECT config FROM craft_sessions WHERE id=?", (session,)).fetchone()[0])
+        if not config.get("adaptive") or config.get("fresh_base_cost") is None:
+            raise ValueError("A replacement requires an adaptive session with a Fresh price")
+        if old["rarity"] == "normal" or new["rarity"] != "normal" or after or any(new["slot_adjustments"].values()):
+            raise ValueError("Paste a fresh Normal bow of the same base and item level")
+        if db.execute("SELECT 1 FROM craft_events WHERE session=? AND action='restart' AND status='confirmed'",
+                      (session,)).fetchone():
+            raise ValueError("A fresh bow has already been recorded in this session")
+        action = confirm
+    elif confirm is not None:
         confirmed_code = confirm
         confirm, omen = COMBINATIONS.get(confirm, (confirm, None))
         if confirm not in TRACKABLE:
@@ -95,7 +105,7 @@ def observe(db, session, text, confirm=None):
     config = json.loads(row["config"])
     report = _current(db, snapshot, text, config)
     new = report["item"]
-    action, status, delta = _transition(db, snapshot, previous["item_text"], old, new, confirm)
+    action, status, delta = _transition(db, snapshot, previous["item_text"], old, new, confirm, session=session)
     with db:
         db.execute("INSERT INTO craft_events(session,step,item_text,action,status,delta) "
                    "VALUES (?,?,?,?,?,?)", (session, previous["step"] + 1, text,
@@ -159,6 +169,8 @@ def _ledger(db, session):
         raise ValueError("Unknown session")
     config = json.loads(row["config"])
     rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
+    if config.get("fresh_base_cost") is not None:
+        rates["restart"] = _amount(config["fresh_base_cost"])
     spent = _amount(config.get("base_cost", 0))
     counts = Counter()
     pending = 0
@@ -194,9 +206,9 @@ def confirm_last(db, session, action):
     previous, current = events[-2:]
     old = analyze_item(db, snapshot, previous["item_text"])
     new = analyze_item(db, snapshot, current["item_text"])
-    if action not in TRACKABLE and action not in COMBINATIONS:
+    if action != "restart" and action not in TRACKABLE and action not in COMBINATIONS:
         raise ValueError("Select the currency used for this change")
-    _transition(db, snapshot, previous["item_text"], old, new, action)
+    _transition(db, snapshot, previous["item_text"], old, new, action, session=session)
     with db:
         cursor = db.execute("""
             UPDATE craft_events SET status='confirmed', action=?

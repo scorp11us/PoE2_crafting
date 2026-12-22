@@ -186,6 +186,83 @@ class BowTests(unittest.TestCase):
         self.assertTrue(all(b["next_action"] == "complete" for b in plan["branches"]))
         self.assertEqual(plan["expected_spend"], 0.1)
 
+    def test_adaptive_repair_after_wrong_tier(self):
+        # Speed is already present. Among the three equally weighted prefixes,
+        # Damage T1 finishes, Cold allows a 1/2 Exalt and Damage T2 needs Chaos.
+        plan = self.plan(bow("Rare", "Speed"), adaptive=True, rates=dict(chaos=1))["adaptive"]
+        self.assertEqual(plan["first"], "exalt")
+        self.assertAlmostEqual(plan["probability"], (1 + 1/2 + 1/6) / 3)
+        self.assertAlmostEqual(plan["fixed_probability"], 1/2)
+        self.assertAlmostEqual(plan["repair_probability"], 1/3)
+        self.assertAlmostEqual(plan["expected_spend"], 1 + 2/3)
+        self.assertEqual({b["next_action"] for b in plan["branches"]}, {"complete", "chaos", "exalt"})
+
+    def test_adaptive_repairs_preserve_fractures(self):
+        config = dict(adaptive=True, rates=dict(chaos=1))
+        item = bow("Rare", "Damage 2\nSpeed (fractured)")
+        report = self.plan(item, **config)
+        plan = report["adaptive"]
+        self.assertEqual(plan["first"], "chaos")
+        self.assertAlmostEqual(plan["probability"], (1 + 1/2 + 1/3) / 3)
+        self.assertEqual({b["removed"]["name"] for b in plan["branches"]}, {"Damage"})
+        self.assertAlmostEqual(sum(b["probability"] for b in plan["branches"]), 1)
+        self.assertIn("unavailable", self.plan(bow("Rare", "Damage 2 (fractured)\nSpeed"), **config)["adaptive"])
+        self.assertAlmostEqual(self.plan(item, budget=1, **config)["adaptive"]["probability"], 1/3)
+
+    def test_adaptive_two_removal_limit(self):
+        config = dict(self.config, budget=5, rates=dict(chaos=1), adaptive=True)
+        session, _ = start(self.db, self.snapshot, bow("Rare", "Damage 2\nSpeed"), config)
+        first = observe(self.db, session, bow("Rare", "Damage 3\nSpeed"), "chaos")
+        self.assertEqual(first["adaptive"]["repairs_left"], 1)
+        last = observe(self.db, session, bow("Rare", "Damage 4\nSpeed"), "chaos")
+        self.assertEqual(last["ledger"]["remaining"], 3)
+        self.assertIn("unavailable", last["adaptive"])
+        self.assertEqual(resume(self.db, session)[2]["adaptive"], last["adaptive"])
+
+    def test_adaptive_restart_and_exact_balance(self):
+        config = dict(self.config, adaptive=True, rates=dict(transmute=1, augment=1),
+                      fresh_base_cost="0.5", budget="2.75", base_cost="0.25")
+        text = bow("Rare", "Damage 2 (fractured)\nSpeed")
+        self.assertIn("unavailable", self.plan(text, **(config | dict(budget="2.749999999999")))["adaptive"])
+        session, report = start(self.db, self.snapshot, text, config)
+        plan = report["adaptive"]
+        self.assertEqual(plan["first"], "restart")
+        self.assertEqual(plan["branches"][0]["next_action"], "transmute")
+        self.assertAlmostEqual(plan["probability"], 1/3)
+        self.assertAlmostEqual(plan["expected_spend"], 2)
+        self.assertEqual(plan["restart_probability"], 1)
+        self.assertEqual(plan["expected_rolls"], 1.5)
+        for invalid in [bow("Magic", "Speed"), bow(level=81)]:
+            with self.assertRaises(ValueError):
+                observe(self.db, session, invalid, "restart")
+        self.assertEqual(len(history(self.db, session)), 1)
+        pending = observe(self.db, session, bow())
+        self.assertIsNone(pending["ledger"]["remaining"])
+        self.assertIn("unavailable", pending["adaptive"])
+        self.assertEqual(confirm_last(self.db, session, "restart")["remaining"], 2)
+        saved = resume(self.db, session)[2]
+        self.assertEqual(saved["ledger"]["confirmed"], {"restart": 1})
+        self.assertEqual(saved["adaptive"]["first"], "transmute")
+        self.assertEqual(saved["adaptive"]["probability"], plan["probability"])
+        self.assertFalse(saved["adaptive"]["fresh_available"])
+        self.assertEqual(saved["adaptive"]["repairs_left"], 0)
+        observe(self.db, session, bow("Magic", "Speed"), "transmute")
+        with self.assertRaises(ValueError):
+            observe(self.db, session, bow(), "restart")
+        final = observe(self.db, session, bow("Magic", "Damage 9\nSpeed"), "augment")
+        self.assertEqual(final["status"], "complete")
+        self.assertEqual(final["ledger"]["remaining"], 0)
+
+    def test_restart_explicit_only(self):
+        text = bow("Rare", "Damage 2\nSpeed")
+        session, _ = start(self.db, self.snapshot, text, dict(self.config, adaptive=True))
+        with self.assertRaises(ValueError):
+            observe(self.db, session, bow(), "restart")
+        session, _ = start(self.db, self.snapshot, text, dict(self.config, adaptive=True, fresh_base_cost=0))
+        result = observe(self.db, session, bow(), "restart")
+        self.assertEqual(result["ledger"]["remaining"], 2)
+        self.assertEqual(result["ledger"]["confirmed"], {"restart": 1})
+
     def test_exact_two_goals(self):
         report = self.plan(bow())
         routes = {tuple(s["plan"]): s for s in report["strategies"]}

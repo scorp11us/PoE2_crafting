@@ -60,3 +60,52 @@ class RecoveryTests(unittest.TestCase):
         report = observe(self.db, session, success, "chaos+dextral_erasure")
         self.assertEqual(report["status"], "complete")
         self.assertEqual(report["ledger"]["remaining"], 4)
+
+    def test_rescue_replans_each_annulment_result(self):
+        config = json.loads((EXAMPLES / "bow-rescue.json").read_text())
+        session, report = start(self.db, self.snapshot, BLOCKED, config)
+        plan = report["adaptive"]
+        self.assertEqual(plan["first"], "annul")
+        self.assertGreater(plan["probability"], report["best_repair"]["probability"])
+        self.assertAlmostEqual(plan["probability"], sum(b["probability"] * b["finish_probability"]
+                                                        for b in plan["branches"]))
+        self.assertAlmostEqual(plan["removal_risk"], 1/3)
+        self.assertEqual({b["next_action"] for b in plan["branches"]}, {"annul", "exalt", "restart"})
+        self.assertIn("Start on a fresh Normal bow", summary(report))
+        chunks = BLOCKED.split("{ ")
+        for i, branch in enumerate(plan["branches"]):
+            if i:
+                session, _ = start(self.db, self.snapshot, BLOCKED, config)
+            removed = branch["removed"]
+            index = next(j for j, entry in enumerate(report["item"]["explicit"], 1)
+                         if entry["matches"][0]["mod_id"] == removed["mod_id"])
+            text = "{ ".join(c for j, c in enumerate(chunks) if j != index)
+            changed = observe(self.db, session, text, "annul")
+            self.assertEqual(changed["ledger"]["remaining"], 2.5)
+            response = changed["adaptive"]
+            self.assertEqual(response["repairs_left"], 1)
+            self.assertEqual(response["first"], branch["next_action"])
+            self.assertAlmostEqual(response["probability"], branch["finish_probability"])
+            if response["first"] == "restart":
+                blank = "Rarity: Normal\nDualstring Bow\n--------\nItem Level: 82"
+                replaced = observe(self.db, session, blank, "restart")
+                self.assertEqual(replaced["ledger"]["remaining"], 2)
+                self.assertEqual(replaced["adaptive"]["first"], "transmute")
+                self.assertAlmostEqual(replaced["adaptive"]["probability"], response["probability"])
+
+    def test_adaptive_chaos_probabilities_match_preview(self):
+        from poe2craft.currency import preview
+        config = dict(CONFIG, adaptive=True, rates=dict(greater_chaos=1, dextral_erasure="0.1"),
+                      grade="greater", budget="1.1")
+        plan = advise(self.db, self.snapshot, BLOCKED, **config)["adaptive"]
+        self.assertEqual(plan["first"], "greater_chaos+dextral_erasure")
+        self.assertAlmostEqual(plan["removal_risk"], 0.5)
+        view = preview(self.db, self.snapshot, BLOCKED, "greater_chaos", "suffix")
+        raw = {(b["selected"]["mod_id"], r["mod_id"], r["tier"]): b["probability"] * r["probability"]
+               for b in view["branches"] for r in b["replacement"]}
+        actual = {(b["removed"]["mod_id"], r["mod_id"], r["tier"]): r["probability"]
+                  for b in plan["branches"] for r in b["outcomes"]}
+        self.assertEqual(raw, actual)
+        self.assertAlmostEqual(sum(actual.values()), 1)
+        self.assertEqual(plan["expected_spend"], 1.1)
+        self.assertEqual({b["next_action"] for b in plan["branches"]}, {"stop", "complete"})

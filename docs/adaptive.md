@@ -1,10 +1,32 @@
-# Adaptive crafting on one bow
+# Adaptive bow crafting
 
 **Adaptive plan** is on by default for a new desktop workshop. Choose a bow, goals, available essences, directional omens and prices as in the [workshop guide](bow-advisor.md). Click **Preview** or **Start session**. Turn off the checkbox before previewing to see the full fixed-plan comparison. Saved sessions keep their original setting. Older configurations and command-line plans default to fixed mode unless they include `"adaptive": true`.
 
-The adaptive planner chooses one action now and considers a different continuation after each possible roll. The objective is to complete every required goal on this bow before the available slots or budget run out. It stops on success or when no supported addition can finish the job. A stopped branch may still be a candidate for the separate [Rare bow repair comparison](restart.md) after the next observation.
+The advisor chooses the next action by comparing the chance of meeting every required goal under the same spending limit. It can add modifiers, repair a Rare bow, or start over once. Each branch selects its own continuation. The planner stops when all requirements are met or no supported path can finish.
 
-## Reproduce the example
+## Continue, repair or start over
+
+Enter the unit prices of Orb of Annulment and any available Chaos grades under **Other rates**. This enables those repair actions for adaptive planning, including after a future unsuccessful addition. Leave a repair rate blank to exclude that action. Set **Fresh** (`fresh_base_cost`) to the price of an ordinary Normal replacement of the same base ID and item level. A blank field excludes replacement. Zero explicitly models a free base. The starting bow price in **Base** has already been paid.
+
+Try this [synthetic example](../examples/bow-rescue.json) using the 1.0 profile. The fictional 3 Ex budget includes at most two repairs of the current bow and one replacement.
+
+```powershell
+python -m poe2craft advise examples/bow-blocked.txt examples/bow-rescue.json --summary
+```
+
+This example requires T1 attack speed and T1 projectile skill level. The existing physical damage prefix is expendable. The lower projectile tier blocks the target. The best first action in the model is Orb of Annulment for 0.5 Ex. It has a 1/3 risk of removing the required attack speed modifier. The estimated overall completion chance is 0.139819%. Starting on a new bow immediately gives 0.006817% under the same assumptions.
+
+| Removed by the first Annulment | Next decision | Conditional chance to finish |
+|---|---|---:|
+| Physical damage | Use a second Orb of Annulment | 0.10719% |
+| Attack speed | Start on a fresh Normal bow | 0.00593% |
+| Projectile skill level | Use an Exalted Orb | 0.30634% |
+
+Each row occurs with probability 1/3. The conditional chances include all subsequent modeled decisions. The probability of buying a replacement includes paths that take later actions first. It is separate from the chance to complete the craft.
+
+To record a purchase, paste a Normal bow of the same base and item level, select **restart** and click **Record result**. For a clipboard observation, choose **restart** and **Confirm last**. In the CLI use `python -m poe2craft observe 1 fresh-bow.txt --confirm restart` with the actual session ID and file. This records the purchase once in the existing session. A change of rarity alone never charges the price. Confirmed spending and the remaining omen allowance carry over. The replacement starts without explicit modifiers or slot changes and permits additions only. The session accepts one replacement even when it is free.
+
+## Reproduce the addition example
 
 Import the [1.0 bow profile](alternative-sources.md) with extras.json. Substitute the printed snapshot ID if it is not the latest import.
 
@@ -27,9 +49,12 @@ Copy the bow again after one action. Use **Record result** or **Confirm last** t
 
 ## Model and boundaries
 
-- The solver evaluates the whole remaining add-only path using dynamic programming. Each draw consumes a slot, so the search has a finite end. It considers eligible Transmutation, Augmentation, Regal, Exalted, enabled [essence upgrades](restart.md#optional-magic-to-rare-upgrades) and directional omens. In Compare mode the adaptive planner may mix orb grades. The fixed comparison uses one grade per route, so the difference in that mode may also reflect mixed grades.
+- The solver uses dynamic programming. Additions consume slots. Up to two Annulment or Chaos operations can interrupt additions on the original Rare bow. Each confirmed use reduces the remaining repair count. Starting over consumes the single replacement allowance and ends repair eligibility. It considers eligible Transmutation, Augmentation, Regal, Exalted, enabled [essence upgrades](restart.md#optional-magic-to-rare-upgrades) and directional omens. In Compare mode the adaptive planner may mix orb grades. The fixed comparison uses one grade per route, so the difference in that mode may also reflect mixed grades.
 - Each state tracks rarity, occupied slots, blocked families, satisfied goals, remaining directional omen allowance and available funds. The solver takes the weighted mean of the best continuation probabilities over eligible outcomes. All outcomes contribute to the denominator, including failed attempts. It compares probabilities to 12 significant digits. Ties favor more preferred and then optional goals on successful paths, lower known mean spend, fewer mean rolls and finally an unassisted action.
-- With a budget, every contemplated action needs a known rate and must fit the remaining funds on that branch. Rates are converted to common integer units for budget checks. Prior spending and the base cost reduce funds only once. Without a budget, unpriced actions are allowed. Unknown prices suppress the corresponding expected spend. The displayed averages include early stops and exclude past spend, replacement bases and retries.
-- The adaptive allowance defaults to one directional omen. With `omen_limit` set to 2, the solver can use two on separate rolls. Confirmed orb and omen combinations already recorded in the session reduce the allowance for subsequent adaptive additions. Manual expenses reduce funds only. No inventory is read. The separate repair and fixed modes retain their per-plan limits.
+- With a budget, every contemplated action needs a known rate and must fit the remaining funds on that branch. Rates are converted to common integer units for budget checks. Prior spending and the base cost reduce funds only once. Without a budget, unpriced additions are allowed. Repairs still require a rate and a replacement requires an explicit price. Unknown prices suppress the corresponding expected spend. The displayed averages include early stops and the probability-weighted future cost of a replacement. They exclude past spend and independent retries. Buying the replacement does not count as a roll.
+- The adaptive allowance defaults to one directional omen. With `omen_limit` set to 2, the solver can use two on separate rolls. Confirmed orb and omen combinations already recorded in the session reduce the allowance for subsequent adaptive additions. Manual expenses reduce funds only. No inventory is read. The separate fixed mode retains its per-plan limits.
 - With no summary flag the JSON includes the fixed strategies and the `adaptive` object. Each first-roll branch lists matching modifier IDs, tiers, individual and combined probabilities, the next action, its price and the conditional finish probability. Branch probabilities sum to one. The summary combines branches with the same goal and response using weighted averages. The best fixed comparison uses the same remaining funds and omen allowance.
-- The solver does not interleave removals, fresh starts or rerolls with additions. It optimizes tier goals under the catalog model, with no numerical roll or final DPS target. Comparing many currencies, grades and budgets on a blank bow can take longer than a fixed preview.
+- The JSON `status` describes add-only feasibility. Even when it is `blocked`, consult `adaptive` for repair and replacement decisions. The separate [two-roll comparison](restart.md) still measures completion without a replacement. The adaptive ranking includes future additions, repair and replacement and uses the remaining budget.
+- Annulment and Chaos choose uniformly among eligible unfractured modifiers. A directional omen filters the removed side. Chaos then recomputes the entire replacement pool, including the removed family, subject to grade and slot limits. Removal risk counts loss of a required modifier before any replacement. The solver excludes Annulment of the last Rare modifier because a Rare copy without explicit modifiers fails validation. An identical Chaos outcome cannot be detected from item text alone.
+- Checked 2026-12-22 against [RePoE 6e752dd base_items.json](https://github.com/repoe-fork/poe2/blob/6e752dd/data/base_items.json), client export 1.0.0.5.3. The descriptions support random removal, Chaos replacement and suffix targeting by Dextral Annulment and Erasure. They give no numerical frequencies. Direct access to [Orb of Annulment](https://poe2db.tw/us/Orb_of_Annulment) and [Chaos Orb](https://poe2db.tw/us/Chaos_Orb) was blocked by the proxy with HTTP 403.
+- The solver assumes the configured rates and pool weights. It optimizes tier goals under the catalog model, with no numerical roll or final DPS target. Comparing many currencies, grades and budgets on a blank bow can take longer than a fixed preview.

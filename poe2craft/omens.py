@@ -19,6 +19,8 @@ COMBINATIONS = {orb + "+" + omen: (orb, omen)
 
 
 def label(action):
+    if action == "restart":
+        return "Start on a fresh Normal bow"
     if action not in COMBINATIONS:
         return TRACKABLE[action]
     orb, omen = COMBINATIONS[action]
