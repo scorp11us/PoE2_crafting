@@ -1,6 +1,7 @@
 """Experimental bow currency calculations. No calls to game or market services."""
 
 from collections import defaultdict
+from itertools import combinations
 
 from .analysis import ACTIONS, eligible_tiers, prepare_item, slots
 from .catalog import normal_pool
@@ -39,19 +40,19 @@ def _weighted(rows):
                  probability=r["weight"] / total) for r in rows]
 
 
-def _alchemy(rows, capacity):
+def _inclusion(rows, capacity, count):
     # A roll cannot repeat a family. Aggregate equivalent draws before branching.
     groups = defaultdict(int)
     by_group = defaultdict(list)
     for r in rows:
         if r["weight"] is None:
-            raise ValueError("Unknown weights in the alchemy pool")
+            raise ValueError("Unknown weights in the multi-draw pool")
         key = (r["affix"], frozenset(r["families"]))
         groups[key] += r["weight"]
         by_group[key].append(r)
     states = {(0, frozenset()): 1.0}
     inclusion = defaultdict(float)
-    for i in range(4):
+    for i in range(count):
         following = defaultdict(float)
         for (prefixes, blocked), mass in states.items():
             free = {"prefix": capacity["prefix"] - prefixes,
@@ -59,12 +60,12 @@ def _alchemy(rows, capacity):
             choices = {k: w for k, w in groups.items()
                        if free[k[0]] > 0 and k[1].isdisjoint(blocked)}
             if not choices:
-                raise ValueError("Cannot model four complete alchemy draws")
+                raise UnavailableRoll(f"Cannot model {count} complete draws")
             total = sum(choices.values())
             for key, weight in choices.items():
                 p = mass * weight / total
                 inclusion[key] += p
-                if i < 3:
+                if i + 1 < count:
                     following[prefixes + (key[0] == "prefix"), blocked | key[1]] += p
         states = following
     return [dict(tier, probability=tier["probability"] * inclusion[k])
@@ -72,6 +73,13 @@ def _alchemy(rows, capacity):
 
 
 def preview(db, snapshot, text, action, side=None):
+    from .omens import COMBINATIONS, OMENS, label
+    code = action
+    action, omen = COMBINATIONS.get(code, (code, None))
+    if omen:
+        if side is not None:
+            raise ValueError("Choose a combination or a side, not both")
+        side = OMENS[omen][1]
     item, pool = prepare_item(db, snapshot, text)
     if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
         raise ValueError("Expected a recognized non-unique bow. " + " / ".join(item["issues"]))
@@ -79,9 +87,9 @@ def preview(db, snapshot, text, action, side=None):
         raise ValueError("Unsupported currency")
     if side is not None and (side not in ("prefix", "suffix") or
                              PARENT.get(action) not in ("exalt", "regal")
-                             and action not in CHAOS and action != "annul"):
+                             and action not in CHAOS and action not in ("annul", "alchemy")):
         raise ValueError("Side requires a supported directional omen")
-    result = dict(currency=TRACKABLE[action], side=side, verification="unverified",
+    result = dict(currency=label(code), side=side, verification="unverified",
                   outcomes=[], branches=[])
     rarity = item["rarity"]
     changes = item["slot_adjustments"]
@@ -100,6 +108,25 @@ def preview(db, snapshot, text, action, side=None):
         free = slots(target, changes, item["matched_counts"])
         rows = [r for r in eligible_tiers(pool, free, set())
                 if r["min_item_level"] >= FLOORS[action] and (not side or r["affix"] == side)]
+        if omen in ("homogenising_coronation", "homogenising_exaltation"):
+            # Experimental interpretation of "same type". Count each
+            # matching tier once, even when several tags overlap.
+            active = {e["matches"][0]["mod_id"] for e in item["explicit"]}
+            tags = defaultdict(set)
+            for mod_id, tag in db.execute("""
+                SELECT m.mod_id, t.value FROM modifier_classes c
+                JOIN modifiers m USING (snapshot_id, mod_id), json_each(m.tags) t
+                WHERE c.snapshot_id=? AND c.class_id='Bows'
+            """, (snapshot,)):
+                tags[mod_id].add(tag)
+            shared = set().union(*(tags[m] for m in active))
+            matching = [r for r in rows if not shared.isdisjoint(tags[r["mod_id"]])]
+            return dict(result, outcomes=_weighted(matching), minimum_mod_level=FLOORS[action],
+                        existing_tags=sorted(shared),
+                        model="Experimental. Require a shared explicit modifier tag, then apply tier weights.")
+        if omen == "greater_exaltation":
+            return dict(result, outcomes=_inclusion(rows, free, 2), minimum_mod_level=FLOORS[action],
+                        model="Experimental. Two sequential draws. Marginal inclusion probabilities.")
         return dict(result, outcomes=_weighted(rows), minimum_mod_level=FLOORS[action])
 
     catalog = normal_pool(db, snapshot, item["base_id"], item["item_level"])
@@ -109,8 +136,16 @@ def preview(db, snapshot, text, action, side=None):
         if rarity not in ("normal", "magic") or len(movable) != len(mods):
             raise ValueError("Alchemy requires a normal or unfractured magic bow")
         capacity = slots("rare", changes, {"prefix": 0, "suffix": 0})
-        return dict(result, outcomes=_alchemy(catalog, capacity),
-                    model="Replace all explicits. Marginal inclusion over four draws.")
+        model = "Replace all explicits. Marginal inclusion over four draws."
+        if side:
+            # The omen maximises one side. Restrict the opposite side to
+            # the remaining slots, retaining weights within each side.
+            opposite = "suffix" if side == "prefix" else "prefix"
+            count = min(4, capacity[side])
+            capacity[opposite] = min(capacity[opposite], 4 - count)
+            result["required_count"] = count
+            model += f" Require {count} {side} modifiers."
+        return dict(result, outcomes=_inclusion(catalog, capacity, 4), model=model)
     if rarity == "normal" or (rarity == "magic" and action not in ("annul", "divine")):
         raise ValueError("Wrong rarity for currency")
     if action == "fracture" and (len(mods) < 4 or len(movable) != len(mods)):
@@ -122,6 +157,18 @@ def preview(db, snapshot, text, action, side=None):
     choices = [m for m in movable if not side or m["affix"] == side]
     if not choices:
         raise UnavailableRoll("No eligible modifier")
+    if omen == "greater_annulment":
+        pairs = list(combinations(choices, 2))
+        if not pairs:
+            raise UnavailableRoll("Need two removable modifiers")
+        return dict(result, pairs=[dict(removed=pair, probability=1 / len(pairs)) for pair in pairs],
+                    model="Experimental. Uniform pairs of unfractured modifiers.")
+    if omen == "whittling":
+        levels = {(r["mod_id"], r["tier"]): r["min_item_level"] for r in catalog}
+        def level(mod):
+            return levels[mod["mod_id"], mod["tier"]]
+        lowest = min(map(level, choices))
+        choices = [m for m in choices if level(m) == lowest]
     families = {r["mod_id"]: r["families"] for r in catalog}
     for selected in choices:
         branch = dict(selected=selected, probability=1 / len(choices))
@@ -134,20 +181,30 @@ def preview(db, snapshot, text, action, side=None):
                     if r["min_item_level"] >= CHAOS[action]]
             branch["replacement"] = _weighted(rows)
         result["branches"].append(branch)
+    if omen == "whittling":
+        return dict(result, model="Experimental. Lowest modifier level, assuming uniform ties.")
     return dict(result, model="Uniform selection among eligible explicit modifiers")
 
 
 def catalog():
     """Name index, separate from the set of mathematically modeled operations."""
     from pathlib import Path
+    from .omens import ADVISOR_OMENS, OMENS
     names = Path(__file__).with_name("currency_names.txt").read_text(encoding="utf-8").splitlines()
     by_name = {v: k for k, v in TRACKABLE.items()}
     materials = Path(__file__).with_name("material_names.txt").read_text(encoding="utf-8").splitlines()
+    omen_modes = {"Omen of " + key.replace("_", " ").title():
+                  "directional advisor and preview" if key in ADVISOR_OMENS else "omen preview"
+                  for key in OMENS}
     for name in sorted(names + materials):
         action = by_name.get(name)
         mode = "manual ledger"
         if action in ROLLS or action in ESSENCES:
             mode = "advisor and preview"
+        elif action in CHAOS or action == "annul":
+            mode = "recovery and preview"
+        elif name in omen_modes:
+            mode = omen_modes[name]
         elif action == "divine":
             mode = "value ranges"
         elif action:
@@ -167,6 +224,9 @@ def preview_summary(report):
             lines.append(f"{row['affix'].title()} T{row['tier']}   {text}")
     for r in report.get("ranges", []):
         lines.append(f"{r['group']} T{r['tier']}  {r['values']} → {r['ranges']}")
+    for pair in report.get("pairs", []):
+        names = " + ".join(f"{r['group']} T{r['tier']}" for r in pair["removed"])
+        lines.append(f"Remove {names}   {pair['probability']:.4%}")
     for branch in report["branches"]:
         mod = branch["selected"]
         lines.append(f"Select {mod['group']} T{mod['tier']}   {branch['probability']:.4%}")

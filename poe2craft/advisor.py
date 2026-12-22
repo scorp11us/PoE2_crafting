@@ -10,7 +10,7 @@ from .catalog import normal_pool
 from .bow_profile import PROFILE
 from .bows import DISPUTED
 from .currency import CHAOS, FLOORS, ROLLS, TRACKABLE
-from .omens import COMBINATIONS, OMENS, expand_prices, label as action_label, variants
+from .omens import ADVISOR_OMENS, COMBINATIONS, OMENS, expand_prices, label as action_label, variants
 from .restart import budget_pick, compare_repairs
 from .recovery import _fits, recovery_options
 from .essences import ESSENCES, essence_row, upgrades
@@ -302,7 +302,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         _amount(fresh_base_cost)
     if omens is None:
         omens = []
-    if not isinstance(omens, list) or any(not isinstance(o, str) or o not in OMENS for o in omens):
+    if not isinstance(omens, list) or any(not isinstance(o, str) or o not in ADVISOR_OMENS for o in omens):
         raise ValueError("Choose a list of supported directional omens")
     omens = list(dict.fromkeys(omens))
     if grade not in ("standard", "greater", "perfect", "compare"):

@@ -239,6 +239,23 @@ class BowTests(unittest.TestCase):
             observe(self.db, session, text, "chaos+sinistral_erasure", unchanged_chaos=True)
         self.assertEqual(len(history(self.db, session)), 1)
 
+    def test_reuse_adaptive_continuations(self):
+        from poe2craft.adaptive import _continuations
+        config = dict(adaptive=True, budget=5, rates=dict(transmute=1, augment=1, regal=1, chaos=1))
+        _continuations.cache_clear()
+        self.plan(bow(), **config)
+        magic = bow("Magic", "Speed")
+        config["budget"] = 4
+        warm = self.plan(magic, **config)["adaptive"]
+        self.assertEqual(_continuations.cache_info().hits, 1)
+        config["rates"]["chaos"] = 2
+        changed = self.plan(magic, **config)["adaptive"]
+        self.assertEqual(_continuations.cache_info().misses, 2)
+        _continuations.cache_clear()
+        self.assertEqual(self.plan(magic, **config)["adaptive"], changed)
+        config["rates"]["chaos"] = 1
+        self.assertEqual(self.plan(magic, **config)["adaptive"], warm)
+
     def test_adaptive_two_removal_limit(self):
         config = dict(self.config, budget=5, rates=dict(chaos=1), adaptive=True)
         session, _ = start(self.db, self.snapshot, bow("Rare", "Damage 2\nSpeed"), config)

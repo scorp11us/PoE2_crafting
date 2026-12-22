@@ -214,3 +214,22 @@ Schowek nie odróżnia ponownej kopii od identycznego wyniku losowania.
 Po użyciu orba wybierz wariant i ewentualny omen, kliknij raz Same Chaos roll.
 Program sprawdza możliwość powrotu tego samego moda i tieru, zapisuje
 zużycie i przelicza plan. Samo kopiowanie nie obciąża budżetu.
+
+2026-12-22 | PERF-023 | CZĘŚCIOWO ROZWIĄZANE | Powtórne obliczenia
+Dualstring Bow iLvl 82, Attack Speed T2, ceny transmute/augment 0,1,
+regal 0,5, exalt/annul/chaos i nowa baza po 1 Ex, budżet 10 Ex.
+Po przejściu Normal → Magic z 175% physical i saldem 9,9 Ex czas CPU
+wyniósł 0,089 s z pamięcią poprzedniego planu i 9,068 s bez niej.
+Pełne wyniki adaptive były identyczne. Pierwsze obliczenie nadal jest
+kosztowne. Wynik dotyczy jednego scenariusza w środowisku testowym.
+
+2026-12-22 | DATA-025 | OTWARTE | Zakres obsługi omenów
+RePoE podaje działanie, ale nie rozstrzyga wag, remisów Whittling
+ani szczegółów Homogenising. Siedem dodatkowych omenów ma podgląd
+i zapis zużycia. Osiem bierze udział w planowaniu. Potrzebne dalsze
+dane m.in. dla Desecration, Perfect Essences, gniazd i jakości.
+Szczegóły w docs/bow-audit.md.
+
+2026-12-22 | UI-026 | ROZWIĄZANE | Szerokość okna cen
+Po dodaniu omenów okno wymagało 934 px. Osobne zakładki dla orbów
+i omenów przywróciły szerokość mieszczącą się w limicie testu 890 px.

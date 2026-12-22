@@ -1,8 +1,15 @@
-"""Directional omen variants from PoE-Craft b8aecd3."""
+"""Omen combinations for previews and the directional subset used in plans."""
 
 from .currency import PARENT, CHAOS, TRACKABLE
 
 OMENS = {
+    "homogenising_exaltation": ("exalt", None),
+    "homogenising_coronation": ("regal", None),
+    "whittling": ("chaos", None),
+    "greater_exaltation": ("exalt", None),
+    "greater_annulment": ("annul", None),
+    "sinistral_alchemy": ("alchemy", "prefix"),
+    "dextral_alchemy": ("alchemy", "suffix"),
     "sinistral_annulment": ("annul", "prefix"),
     "dextral_annulment": ("annul", "suffix"),
     "sinistral_erasure": ("chaos", "prefix"),
@@ -12,7 +19,8 @@ OMENS = {
     "sinistral_exaltation": ("exalt", "prefix"),
     "dextral_exaltation": ("exalt", "suffix"),
 }
-FAMILIES = PARENT | dict.fromkeys(CHAOS, "chaos") | {"annul": "annul"}
+ADVISOR_OMENS = {key for key, (orb, side) in OMENS.items() if side and orb != "alchemy"}
+FAMILIES = PARENT | dict.fromkeys(CHAOS, "chaos") | {"annul": "annul", "alchemy": "alchemy"}
 COMBINATIONS = {orb + "+" + omen: (orb, omen)
                 for orb, parent in FAMILIES.items()
                 for omen, (required, _) in OMENS.items() if required == parent}
@@ -24,7 +32,8 @@ def label(action):
     if action not in COMBINATIONS:
         return TRACKABLE[action]
     orb, omen = COMBINATIONS[action]
-    return f"Omen of {omen.replace('_', ' ').title()} + {TRACKABLE[orb]} ({OMENS[omen][1]})"
+    side = OMENS[omen][1]
+    return f"Omen of {omen.replace('_', ' ').title()} + {TRACKABLE[orb]}" + (f" ({side})" if side else "")
 
 
 def expand_prices(prices):

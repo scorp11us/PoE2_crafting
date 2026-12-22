@@ -3,7 +3,7 @@
 from collections import Counter
 import json
 
-from .omens import COMBINATIONS, OMENS, expand_prices
+from .omens import COMBINATIONS, expand_prices
 from .advisor import advise, update_adaptive
 from .essences import ESSENCES
 from .recovery import recovery_rank
@@ -63,18 +63,30 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
         confirm, omen = COMBINATIONS.get(confirm, (confirm, None))
         if confirm not in TRACKABLE:
             raise ValueError("Unknown currency")
-        view = preview(db, snapshot, previous_text, confirm, OMENS[omen][1] if omen else None)
+        view = preview(db, snapshot, previous_text, confirmed_code)
         same = old["rarity"] == new["rarity"]
         def matches(row, value):
             return (row["mod_id"], row["tier"]) == value[:2]
 
         valid = False
-        if confirm in ESSENCES:
+        if omen == "greater_exaltation":
+            valid = (unchanged and same and not removed and len(added) == 2
+                     and all(not m[-1] and any(matches(r, m) and r["probability"]
+                                              for r in view["outcomes"]) for m in added))
+        elif omen == "greater_annulment":
+            valid = (unchanged and same and not added and len(removed) == 2
+                     and not any(m[-1] for m in removed)
+                     and any({(r["mod_id"], r["tier"]) for r in pair["removed"]} ==
+                             {m[:2] for m in removed} for pair in view["pairs"]))
+        elif confirm in ESSENCES:
             valid = action == "regal" and matches(view["outcomes"][0], added[0])
         elif confirm in PARENT:
             valid = PARENT[confirm] == action and any(matches(r, added[0]) for r in view["outcomes"])
         elif unchanged and confirm == "alchemy":
-            valid = new["rarity"] == "rare" and len(after) == 4 and not any(m[-1] for m in after)
+            eligible = {(r["mod_id"], r["tier"]) for r in view["outcomes"] if r["probability"]}
+            valid = (new["rarity"] == "rare" and sum(after.values()) == 4
+                     and all(not m[-1] and m[:2] in eligible for m in after)
+                     and (not omen or new["matched_counts"][view["side"]] == view["required_count"]))
         elif unchanged and same and confirm == "divine":
             valid = ({m[:2] for m in before} == {m[:2] for m in after}
                      and not any(m[-1] for m in removed + added))
@@ -96,10 +108,10 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
 
 
 def _unchanged_chaos(db, snapshot, text, confirm):
-    orb, omen = COMBINATIONS.get(confirm, (confirm, None))
+    orb, _ = COMBINATIONS.get(confirm, (confirm, None))
     if orb not in CHAOS:
         raise ValueError("Select the Chaos Orb used, including any omen")
-    view = preview(db, snapshot, text, orb, OMENS[omen][1] if omen else None)
+    view = preview(db, snapshot, text, confirm)
     for branch in view["branches"]:
         selected = branch["selected"]
         if any((r["mod_id"], r["tier"]) == (selected["mod_id"], selected["tier"])

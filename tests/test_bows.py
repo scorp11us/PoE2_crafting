@@ -25,6 +25,12 @@ class CurrencyNames(unittest.TestCase):
     def test_coverage(self):
         rows = list(catalog())
         self.assertEqual(len({r["name"] for r in rows}), len(rows))
+        names = {r["name"] for r in rows}
+        self.assertEqual(len(names), 334)
+        self.assertTrue({"Greater Iron Rune", "Soul Core of Zalatl", "Omen of Putrefaction"} <= names)
+        self.assertNotIn("Omen of Corruption", names)
+        self.assertEqual(sum(r["mode"].startswith("directional") for r in rows), 8)
+        self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 7)
         self.assertFalse(any("vaal" in r["name"].lower() for r in rows))
         self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE))
 
@@ -136,6 +142,81 @@ class BowAudit(unittest.TestCase):
         self.assertEqual(haste["ranges"], [[14, 25]])
         self.assertEqual({r["affix"] for r in rows if r["name"] == "Essence of the Abyss"},
                          {"prefix", "suffix"})
+
+    def test_homogenising_omens(self):
+        tags = {m["id"]: set(m["tags"]) for m in self.mods}
+        for item, orb, omen in ((MAGIC, "regal", "homogenising_coronation"),
+                                (RARE, "exalt", "homogenising_exaltation")):
+            current = analyze_item(self.db, self.snapshot, item)
+            active = set().union(*(tags[e["matches"][0]["mod_id"]] for e in current["explicit"]))
+            for grade in ("", "greater_", "perfect_"):
+                ordinary = self.view(item, grade + orb)["outcomes"]
+                eligible = [r for r in ordinary if tags[r["mod_id"]] & active]
+                total = sum(r["probability"] for r in eligible)
+                self.assertLess(total, 1)
+                result = self.view(item, grade + orb + "+" + omen)
+                self.assertEqual(result["existing_tags"], sorted(active))
+                self.assertEqual(len(result["outcomes"]), len(eligible))
+                for row, expected in zip(result["outcomes"], eligible):
+                    self.assertEqual(row["mod_id"], expected["mod_id"])
+                    self.assertAlmostEqual(row["probability"], expected["probability"] / total)
+
+    def test_double_add_and_remove(self):
+        for orb in ("exalt", "greater_exalt", "perfect_exalt"):
+            view = self.view(RARE, orb + "+greater_exaltation")
+            self.assertAlmostEqual(sum(r["probability"] for r in view["outcomes"]), 2)
+            self.assertTrue(all(0 <= r["probability"] <= 1 for r in view["outcomes"]))
+        pairs = self.view(FOUR, "annul+greater_annulment")["pairs"]
+        self.assertEqual(len(pairs), 6)
+        self.assertAlmostEqual(sum(p["probability"] for p in pairs), 1)
+        fixed = FOUR.replace("175% increased Physical Damage", "175% increased Physical Damage (fractured)")
+        self.assertEqual(len(self.view(fixed, "annul+greater_annulment")["pairs"]), 3)
+        config = dict(goals=[dict(mod="AdditionalArrows", tier=1)], budget=6,
+                      rates=dict(annul=1, greater_annulment=1, greater_exaltation=1))
+        session, _ = start(self.db, self.snapshot, RARE, config)
+        with self.assertRaises(ValueError):
+            observe(self.db, session, FOUR.split("{ Suffix Modifier }")[0], "exalt+greater_exaltation")
+        observe(self.db, session, FOUR, "exalt+greater_exaltation")
+        result = observe(self.db, session, RARE, "annul+greater_annulment")
+        self.assertEqual(result["ledger"]["remaining"], 2)
+        self.assertEqual(result["ledger"]["confirmed"],
+                         dict(exalt=1, annul=1, greater_exaltation=1, greater_annulment=1))
+
+    def test_whittling(self):
+        from poe2craft.catalog import normal_pool
+        levels = {(r["mod_id"], r["tier"]): r["min_item_level"]
+                  for r in normal_pool(self.db, self.snapshot, "Dualstring Bow", 82)}
+        ordinary = self.view(FOUR, "chaos")["branches"]
+        def level(branch):
+            m = branch["selected"]
+            return levels[m["mod_id"], m["tier"]]
+        lowest = min(map(level, ordinary))
+        for orb in ("chaos", "greater_chaos", "perfect_chaos"):
+            view = self.view(FOUR, orb + "+whittling")
+            self.assertEqual({level(b) for b in view["branches"]}, {lowest})
+            self.assertEqual(len(view["branches"]), sum(level(b) == lowest for b in ordinary))
+            self.assertAlmostEqual(sum(b["probability"] for b in view["branches"]), 1)
+        with self.assertRaises(ValueError):
+            self.view(FOUR, "chaos+whittling", "suffix")
+
+    def test_alchemy_omens(self):
+        for side in ("prefix", "suffix"):
+            for text in (NORMAL, MAGIC):
+                view = self.view(text, "alchemy", side)
+                self.assertEqual(view["required_count"], 3)
+                for affix in ("prefix", "suffix"):
+                    count = sum(r["probability"] for r in view["outcomes"] if r["affix"] == affix)
+                    self.assertAlmostEqual(count, 3 if side == affix else 1)
+        config = dict(goals=[dict(mod="IncreasedAttackSpeed")], budget=4,
+                      rates=dict(alchemy=1, sinistral_alchemy="0.5"))
+        session, _ = start(self.db, self.snapshot, NORMAL, config)
+        prefixes = FOUR.split("{ Suffix Modifier }")[0] + "{ Prefix Modifier (Tier: 4) }\n+300 to Accuracy Rating"
+        for item, action in ((FOUR, "alchemy+sinistral_alchemy"), (prefixes, "alchemy+dextral_alchemy")):
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                observe(self.db, session, item, action)
+        result = observe(self.db, session, prefixes, "alchemy+sinistral_alchemy")
+        self.assertEqual(result["ledger"]["confirmed"], dict(alchemy=1, sinistral_alchemy=1))
+        self.assertEqual(result["ledger"]["remaining"], 2.5)
 
     def test_special_currency(self):
         for text in (NORMAL, MAGIC):

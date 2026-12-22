@@ -29,6 +29,8 @@ After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or c
 
 The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It compares continuing with additions, repairing a Rare bow and buying one replacement. Enter Annulment or Chaos prices to enable repairs and **Fresh** to enable replacement. See the [worked example](docs/adaptive.md#continue-repair-or-start-over). For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
 
+The [currency index](docs/bow-audit.md#currency-and-materials) covers 334 names. Eight omens participate in automatic planning and seven more support experimental previews and session confirmation.
+
 If a Chaos Orb leaves exactly the same bow text, select the orb and any omen and click **Same Chaos roll** once. The clipboard monitor ignores duplicate copies.
 
 ```powershell

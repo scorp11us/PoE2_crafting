@@ -67,6 +67,12 @@ def _mean(outcomes):
                     spend / total if priced else None, repairs / total, restarts / total)
 
 
+@lru_cache(maxsize=1)
+def _continuations(model):
+    """Keep only the latest model's small, reusable decisions across clipboard updates."""
+    return {}
+
+
 def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_limit,
               *, omens=(), repairs=0, fresh=None):
     """Maximize completion probability under a hard per-branch spending cap."""
@@ -293,9 +299,25 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
 
     root = item["rarity"], initial, omen_limit, funds, repairs, False
     options = []
+    # Only numerical decisions are shared. Model identity includes bit order,
+    # family conflicts, weights, priorities, fractures, prices and legal moves.
+    # Item text and session details never enter this cache. Budget, remaining
+    # repairs and omens are part of each decision key below.
+    shared = _continuations((
+        tuple(keys), locked, required, preferred, optional, scale, tuple(costs.items()),
+        tuple(tuple(c.items()) for c in capacities),
+        tuple((code, tuple(pool)) for code, pool in draws.items()),
+        tuple((source, tuple(moves)) for source, moves in actions.items()),
+        tuple(removal.items()),
+    ))
 
     @lru_cache(maxsize=None)
     def solve(rarity, mods, left, budget, fixes, replaced):
+        key = rarity, mods, left, budget, fixes, replaced
+        # Always enumerate the current bow to show every first action.
+        reusable = key != root and mods.bit_count() <= 3
+        if reusable and key in shared:
+            return shared[key]
         best = STOP
         for code, child in candidates(rarity, mods, left, budget, fixes, replaced):
             cost = costs.get(code)
@@ -303,13 +325,15 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
             choice = child._replace(action=code, rolls=child.rolls + (code != "restart"), spend=spend,
                                     repair_probability=1 if code in removal else child.repair_probability,
                                     restart_probability=1 if code == "restart" else child.restart_probability)
-            if (rarity, mods, left, budget, fixes, replaced) == root:
+            if key == root:
                 options.append(choice)
             if choice.probability:
                 if best is STOP or choice.probability > best.probability * (1 + 1e-11):
                     best = choice
                 elif choice.probability >= best.probability * (1 - 1e-11) and _rank(choice) > _rank(best):
                     best = choice
+        if reusable and len(shared) < 20000:
+            shared[key] = best
         return best
 
     best = solve(*root)

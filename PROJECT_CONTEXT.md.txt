@@ -285,3 +285,10 @@ dostępnej kopii roboczej z GitHubem w potrzebnym kierunku. Sprawdź stan
 lokalnych zmian przed pobraniem i nie nadpisuj pracy użytkownika.
 Po wysłaniu porównaj lokalny identyfikator commitu z gałęzią docelową
 na GitHubie. Podaj krótki stan prac i ewentualne przeszkody.
+
+### 16. Priorytety testów osobistych
+
+Najpierw mechaniki currency i omenów dla łuków oraz optymalizacja CPU.
+Pierwsze wydanie Windows ma działać jako portable bez instalatora.
+Nakładka w grze ma być minimalistyczna. Wpis w katalogu wydatków nie
+oznacza obsługi mechaniki. Raportuj krótko i rozróżniaj podgląd od planera.

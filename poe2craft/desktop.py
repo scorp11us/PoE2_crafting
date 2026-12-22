@@ -10,7 +10,7 @@ from .advisor import advise, summary
 from .bows import bow_list, SHORT
 from .essences import ESSENCES, REFERENCE
 from .bow_profile import PROFILE
-from .omens import OMENS, COMBINATIONS
+from .omens import ADVISOR_OMENS, OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
 from .sessions import record_material, resume, confirm_last, history, ledger, observe, start
@@ -68,7 +68,7 @@ class Workbench:
         if not extended:
             essence_menu.add_separator()
             essence_menu.add_command(label="More essences in bow profile 1.0", state="disabled")
-        self.omens = {key: tk.BooleanVar() for key in OMENS}
+        self.omens = {key: tk.BooleanVar() for key in OMENS if key in ADVISOR_OMENS}
         submenu = tk.Menu(menu, tearoff=False)
         menu.add_cascade(label="Advisor omens", menu=submenu)
         for key, enabled in self.omens.items():
@@ -244,7 +244,7 @@ class Workbench:
         names = {key: key.replace("_", " ").title() for key in OMENS}
         orbs = {k: v for k, v in TRACKABLE.items()
                 if k not in ESSENCES and k not in ("transmute", "augment", "regal", "exalt")}
-        for label, entries in (("Orbs and omens", names | orbs),
+        for label, entries in (("Orbs", orbs), ("Omens", names),
                                ("Essences", {k: v.name for k, v in ESSENCES.items()})):
             page = ttk.Frame(tabs, padding=8)
             tabs.add(page, text=label)
@@ -302,8 +302,8 @@ class Workbench:
             raise ValueError("Use Preview with a Fresh price to compare a replacement bow")
         if self.action.get() == "Infer":
             raise ValueError("Select a currency in the Record result row first")
-        action, omen = COMBINATIONS.get(self.action.get(), (self.action.get(), None))
-        side = OMENS[omen][1] if omen else self.side.get()
+        action = self.action.get()
+        side = "either" if action in COMBINATIONS else self.side.get()
         report = preview(self.db, self.snapshot, self.text.get("1.0", "end-1c"),
                          action, None if side == "either" else side)
         self.show(preview_summary(report))

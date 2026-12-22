@@ -23,7 +23,7 @@ python -m poe2craft bows --ilvl 82
 
 ## Currency and materials
 
-The index uses 165 distinct English names from the Currency category of [Exiled Exchange 2 a025aeb](https://github.com/Kvan7/Exiled-Exchange-2/blob/a025aeb/dataParser/output/en/items.ndjson), excluding internal and Vaal-prefixed entries. It merges duplicate names and adds 28 omens and 6 bow alloys from the reference extras. Omen of Corruption is excluded. See [source notices](source-notices.txt). Some entries apply to other equipment or have disabled mechanics. Inclusion does not establish current drop availability.
+The index uses 165 distinct English names from the Currency category of [Exiled Exchange 2 a025aeb](https://github.com/Kvan7/Exiled-Exchange-2/blob/a025aeb/dataParser/output/en/items.ndjson), excluding internal and Vaal-prefixed entries. The 334 distinct names include those 165 currencies, 43 omens (excluding Omen of Corruption), 120 entries from the SoulCore category and 6 bow alloys. The index uses the EE2 spelling Omen of Putrefaction. Old ledger entries keep their original names. See [source notices](source-notices.txt). Some entries apply to other equipment or have disabled mechanics. Inclusion does not establish current drop availability.
 
 | Mode | Coverage |
 |---|---|
@@ -32,6 +32,8 @@ The index uses 165 distinct English names from the Currency category of [Exiled 
 | Single currency preview | Alchemy and Fracturing |
 | Value ranges | Divine, without a probability assumption for numeric rolls |
 | Effect inspection | 31 bow essence names and six alloys from optional extras.json, including separate prefix and suffix records for Essence of the Abyss |
+| Directional planner and preview | 8 omens for Regal, Exalted, Chaos and Annulment |
+| Experimental preview and recording | 7 [extra omens](#experimental-omen-previews) |
 | Manual expenses | Every indexed name, including materials with no modeled effect |
 
 Advisor grade defaults to standard. Compare evaluates three sets of same-grade add-only plans. The two-step recovery comparison can mix grades. Set grade to compare in the JSON file or select Advisor grade → Compare. Use Other rates for individual prices. A missing rate prevents a cost forecast for that route. The existing odds, simulate and cost commands remain standard-only.
@@ -51,3 +53,24 @@ python -m poe2craft spend 1 "Blacksmith's Whetstone" --quantity 3 --unit-exalt 0
 ```
 
 Replace 1 with a saved session ID. The expense example uses an invented price.
+
+
+## Experimental omen previews
+
+Select a combination in the desktop recording dropdown and open the currency preview. Use **Record result** after the roll, or **Confirm last** after a clipboard change. The ledger counts both components. The automatic planner excludes the following seven omens.
+
+| Combination | Model assumption |
+|---|---|
+| Alchemy with Sinistral or Dextral Alchemy | Maximize prefixes or suffixes respectively, limiting the other side to the remaining slots. Four draws. |
+| Exalted with Greater Exaltation | Two weighted draws without repeating a family. Requires two open slots. Individual inclusion probabilities sum to two. |
+| Annulment with Greater Annulment | Uniform unordered pairs of removable modifiers. Recording still requires a valid resulting Rare bow. |
+| Chaos with Whittling | Remove the lowest minimum item level among unfractured explicit tiers. Assume uniform ties. The orb grade applies to replacement only. |
+| Regal with Homogenising Coronation or Exalted with Homogenising Exaltation | Filter eligible tiers to those sharing at least one tag with any explicit modifier, counting each tier once. Apply ordinary tier weights. |
+
+The [RePoE descriptions](https://github.com/repoe-fork/poe2/blob/6e752dd/data/base_items.json) specify effects but leave the exact distribution, tag rules and tie handling unverified. PoE-Craft marks several operations disabled in its calculator. Confirm availability in the game before relying on these previews.
+
+```powershell
+python -m poe2craft currency examples/bow-magic.txt --action alchemy+sinistral_alchemy
+python -m poe2craft currency examples/bow.txt --action perfect_exalt+greater_exaltation
+python -m poe2craft currency examples/bow.txt --action chaos+whittling
+```

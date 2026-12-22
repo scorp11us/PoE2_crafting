@@ -159,7 +159,7 @@ def main():
     materials.add_argument("file", type=Path)
     currency = commands.add_parser("currency", help="Preview a single currency on a bow")
     currency.add_argument("file", type=Path)
-    currency.add_argument("--action", required=True, choices=TRACKABLE)
+    currency.add_argument("--action", required=True, choices=[*TRACKABLE, *COMBINATIONS])
     currency.add_argument("--side", choices=["prefix", "suffix"], help="Directional omen")
     desktop = commands.add_parser("desktop", help="Open the local bow workbench")
     for command in (desktop, bows, materials, currency):
