@@ -3,7 +3,7 @@ Uruchom sam plik EXE. Skopiuj angielski opis łuku w grze przez Ctrl+C.
 Wybierz mod i tier. Dodaj / zmień zapisuje cel, Usuń kasuje zaznaczony cel.
 Nowy łuk automatycznie odświeża podgląd. Przycisk Ctrl+C wstrzymuje odczyt.
 Cele są przechowywane w %LOCALAPPDATA%\PoE2Craft\goals.json.
-Nakładka zapisuje pełne opisy rozpoznanych łuków, cele i podpowiedzi lokalnie w %LOCALAPPDATA%\PoE2Craft\craft-history.jsonl.
+Nakładka zapisuje pełne opisy rozpoznanych łuków, cele i podpowiedzi w pliku craft-history.jsonl obok PoE2-Bow.exe. Przenoś oba pliki razem.
 Kopiuj łuk przed pierwszą operacją i po każdej kolejnej. Sprawdź licznik. Ctrl+C w nagłówku wstrzymuje odczyt i zapis. Szanse są szacunkowe.
 Źródło katalogu offline: https://github.com/YacineBedd/PoE-Craft
 W prawym górnym rogu wybierz Polski lub English. Aplikacja zapamięta wybór.

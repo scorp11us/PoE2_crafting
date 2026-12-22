@@ -61,7 +61,7 @@ def recommendation(report, english=False):
 
 
 class QuickBow:
-    def __init__(self, root, db, catalog, settings, sequence=clipboard_sequence):
+    def __init__(self, root, db, catalog, settings, *, history_dir, sequence=clipboard_sequence):
         self.root, self.db, self.catalog, self.settings = root, db, catalog, settings
         self.preference = settings.with_name("language.txt")
         try:
@@ -70,7 +70,7 @@ class QuickBow:
             self.english = True
         info = snapshot_info(db)
         self.snapshot = info["id"]
-        self.history = CraftLog(settings.with_name("craft-history.jsonl"), info)
+        self.history = CraftLog(history_dir / "craft-history.jsonl", info)
         self.sequence = sequence
         self.last_sequence = None
         self.initial = self.sequence()

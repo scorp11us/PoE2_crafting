@@ -15,7 +15,9 @@ def check(root, db, catalog, settings):
     sample = (Path(__file__).parent / ("" if getattr(sys, "frozen", False) else "examples") / "heavy-bow-65.txt").read_text(encoding="utf-8")
     root.clipboard_get = lambda: sample.replace("\n", "\r\n")
     number = 1
-    ui = QuickBow(root, db, catalog, settings, sequence=lambda: number)
+    program_dir = settings.parent / "program"
+    ui = QuickBow(root, db, catalog, settings, history_dir=program_dir, sequence=lambda: number)
+    assert ui.history.path == program_dir / "craft-history.jsonl"
     root.deiconify()
     root.update()
     assert root.winfo_viewable() and ui.title["text"] == "Heavy Bow"
@@ -90,7 +92,9 @@ def main():
                     check(root, db, catalog, Path(tmp) / "goals.json")
                 return 0
             settings = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PoE2Craft" / "goals.json"
-            QuickBow(root, db, catalog, settings)
+            # PyInstaller extracts __file__ to a temporary directory on each run.
+            program_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else folder
+            QuickBow(root, db, catalog, settings, history_dir=program_dir)
             root.deiconify()
             root.mainloop()
     except Exception as exc:
