@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 $assets = Join-Path $PSScriptRoot (".venv/build-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $assets | Out-Null
 try {
-    python -m poe2craft --db "$assets/poe2.sqlite3" import-reference "reference/PoE-Craft-main/PoE-Craft-main/scraper/out"
+    python -m poe2craft --db "$assets/poe2.sqlite3" import-reference "reference/PoE-Craft-main/PoE-Craft-main/scraper/out" --bow-profile 1.0
     if ($LASTEXITCODE) { throw 'Catalog import failed' }
     python -m PyInstaller --noconfirm --windowed --onefile --name PoE2-Bow --distpath portable-out --workpath $assets --specpath $assets --collect-data poe2craft --add-data "$assets/poe2.sqlite3:." --add-data "$PSScriptRoot/examples/heavy-bow-65.txt:." portable.py
     if ($LASTEXITCODE) { throw 'Build failed' }

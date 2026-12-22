@@ -40,7 +40,7 @@ def describe(item, english=False):
 
 def calculate(path, snapshot, text, goals):
     with open_catalog(path) as db:
-        return advise(db, snapshot, text, goals, adaptive=True)
+        return advise(db, snapshot, text, goals, adaptive=True, overlay_options=True)
 
 
 def recommendation(report, english=False):
@@ -55,9 +55,41 @@ def recommendation(report, english=False):
     if minimum > report["item"]["item_level"]:
         return tr(f"Requires iLvl {minimum}", f"Wymagany iLvl {minimum}"), tr("Choose a lower tier or another bow.", "Wybierz słabszy tier lub inny łuk.")
     plan = report.get("adaptive", {})
+    missing = [i for i, g in enumerate(report["goals"]) if not g["met"] and g["priority"] == "required"]
     if not plan.get("first") or "unavailable" in plan:
+        item = report["item"]
+        if item["rarity"] == "rare":
+            lines = []
+            for option in report.get("recovery", []):
+                parts = []
+                for key, en, pl in (("complete", "goal", "cel"), ("open", "opens route", "otwiera drogę"),
+                                    ("risk", "goal loss", "utrata celu")):
+                    if option[key]:
+                        parts.append(f"{tr(en, pl)} ≈ {_chance(option[key], 3)}")
+                lines.append(label(option["action"]) + "  ·  " + ", ".join(parts))
+            if lines:
+                lines.append(tr("Each removes a mod. Recheck after one use.",
+                                "Każda opcja usuwa mod. Skopiuj łuk po użyciu."))
+            title = tr("Repair options", "Opcje naprawy")
+            for side, en, pl in (("suffix", "Suffixes full", "Brak wolnych sufiksów"),
+                                 ("prefix", "Prefixes full", "Brak wolnych prefiksów")):
+                if not item["open_slots"][side] and any(report["goals"][i]["sides"] == [side] for i in missing):
+                    title = tr(en, pl)
+                    if not lines:
+                        return title, tr("Exalted Orb cannot add the missing modifier.",
+                                         "Exalted Orb nie doda brakującego moda.")
+                    break
+            if lines:
+                return title, "\n".join(lines)
         return tr("No available route", "Brak dostępnej ścieżki"), tr("Check occupied slots and selected goals.", "Sprawdź zajęte miejsca i wybrane cele.")
-    return label(plan["first"]), tr("Chance to meet all goals  ≈ ", "Szansa na cały cel  ≈ ") + _chance(plan["probability"], 3)
+    hint = tr("Chance for full plan", "Szansa całego planu") + " ≈ " + _chance(plan["probability"], 3)
+    if len(missing) == 1:
+        for route in report["strategies"]:
+            if route["plan"][0] == plan["first"]:
+                chance = route["next_goal_odds"][missing[0]]
+                hint = tr("Next roll", "Następny rzut") + " ≈ " + _chance(chance, 3) + "   ·   " + hint
+                break
+    return label(plan["first"]), hint
 
 
 class QuickBow:

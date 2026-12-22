@@ -194,3 +194,7 @@ While active, the overlay checks Windows clipboard changes every 80 ms. Each obs
 A copy is an observation. Neither a currency use nor continuity of item identity is confirmed. Copies overwritten between reads can be missed. For analysis, copy before starting and after each roll and check the counter before continuing. The full workshop remains available via the desktop command.
 
 Build from PowerShell with Python 3.15 x64 including Tk, PyInstaller 6.22.3 and the reference archive above via `.\build-portable.ps1`. The build embeds a fresh catalog. Run the EXE with --self-test to test a simulated clipboard, goal selection and recalculation with temporary settings.
+
+### Portable bow recommendations
+
+The Windows build embeds the audited bow 1.0 comparison profile. With one outstanding goal, the overlay distinguishes the next roll from the full plan when a matching fixed first step exists. Eligible Magic upgrades include essences matching selected goals. For blocked Rare bows, unpriced one-step options include Chaos Orb, Orb of Annulment and supported Perfect Essences where useful. Goal means immediate completion. Opening a route means a subsequent addition could work. Loss risk refers only to already met required modifiers. These estimates use modeled removal weights and local eligibility gates. They do not rank market costs. Perfect Essence of Battle grants Attack Skills rather than Projectile Skills.

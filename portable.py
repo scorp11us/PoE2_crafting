@@ -40,7 +40,7 @@ def check(root, db, catalog, settings):
     ui.poll()
     ui.job.result(timeout=30)
     ui.poll()
-    assert "Chance" in ui.hint["text"]
+    assert "Chance" in ui.hint["text"] and "Next roll" in ui.hint["text"]
     ui.language.current(1)
     ui.change_language()
     ui.job.result(timeout=30)
@@ -74,6 +74,28 @@ def check(root, db, catalog, settings):
     ui.targets.selection_set(0)
     ui.remove()
     assert not ui.goals
+    if getattr(sys, "frozen", False):
+        number += 1
+        root.clipboard_get = lambda: (
+            "Item Class: Bows\nRarity: Magic\nGreatbow of Shining\n--------\nItem Level: 60\n--------\n"
+            '{ Suffix Modifier "of Shining" (Tier: 3) — Attack }\n'
+            "+20(10-20) to Accuracy Rating\n5% increased Light Radius")
+        ui.poll()
+        assert not ui.item["issues"]
+        assert ui.item["explicit"][0]["matches"][0]["tier"] == 3
+        rare = ui.text.replace("Rarity: Magic", "Rarity: Rare").replace("Greatbow of Shining", "Greatbow")
+        rare += ('\n{ Suffix Modifier (Tier: 1) }\n18(17-19)% increased Attack Speed'
+                 '\n{ Suffix Modifier (Tier: 3) }\nLeeches 7.85(7-7.9)% of Physical Damage as Life')
+        number += 1
+        root.clipboard_get = lambda: rare
+        ui.poll()
+        ui.mod.current(next(i for i, rs in enumerate(ui.options.values())
+                            if rs[0]["group_id"] == "IncreaseSocketedGemLevel"))
+        ui.tiers()
+        ui.add()
+        ui.job.result(timeout=30)
+        ui.poll()
+        assert "Chaos Orb" in ui.hint["text"] and "Orb of Annulment" in ui.hint["text"]
     ui.close()
 
 

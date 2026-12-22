@@ -57,6 +57,7 @@ def _goals(rows, goals):
         if not eligible:
             raise ValueError("No matching tier on this base")
         resolved.append(dict(goal, priority=priority, ids=sorted(ids),
+                             sides=sorted({r["affix"] for r in eligible}),
                              label=" or ".join(sorted({r["name"] for r in eligible})),
                              minimum_ilvl=min(r["min_item_level"] for r in eligible)))
     if not any(g["priority"] == "required" for g in resolved):
@@ -299,7 +300,7 @@ def update_adaptive(db, report, config, prices, remaining):
 
 
 def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",
-           omens=None, fresh_base_cost=None, essences=None, omen_limit=1, adaptive=False):
+           omens=None, fresh_base_cost=None, essences=None, omen_limit=1, adaptive=False, overlay_options=False):
     if type(adaptive) is not bool:
         raise ValueError("Adaptive mode must be true or false")
     if type(omen_limit) is not int or omen_limit not in (1, 2):
@@ -339,6 +340,13 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     catalog.extend(replacement_rows(db, snapshot, 72))
     raw_goals = goals
     goals = _goals(catalog, goals)
+    if overlay_options and item["rarity"] in ("normal", "magic"):
+        # Only consider upgrades that can supply a requested tier.
+        matches = _goal_flag(goals)
+        for code in ESSENCES:
+            row = essence_row(db, snapshot, item["item_level"], rows, code)
+            if row and matches(row) and code not in essences:
+                essences.append(code)
     required = sum(1 << i for i, g in enumerate(goals) if g["priority"] == "required")
 
     flag = _goal_flag(goals)
@@ -400,7 +408,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         if item["rarity"] == "rare" and minimum is not None and minimum <= item["item_level"]:
             result["recovery"] = recovery_options(
                 db, snapshot, text, item, catalog, flag, required, present, grade, omens,
-                prices, None if funds is None else funds - base)
+                prices, None if funds is None else funds - base, include_perfect=overlay_options)
             fresh = None
             if fresh_base_cost is not None:
                 blank = f"Rarity: Normal\n{item['base_id']}\n--------\nItem Level: {item['item_level']}"

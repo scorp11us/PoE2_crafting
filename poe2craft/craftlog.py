@@ -15,7 +15,7 @@ def clipboard_sequence():
 def decision(report):
     plan = report.get("adaptive", {})
     return dict(status=report["status"], goals=report["goals"],
-                minimum_ilvl=report.get("minimum_ilvl"),
+                minimum_ilvl=report.get("minimum_ilvl"), recovery=report.get("recovery", []),
                 plan={key: plan[key] for key in ("first", "probability", "alternatives",
                       "removal_risk", "unavailable", "first_cost") if key in plan},
                 warnings=report.get("warnings", []))

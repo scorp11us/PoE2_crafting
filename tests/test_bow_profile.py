@@ -45,6 +45,38 @@ class Profiles(unittest.TestCase):
         self.assertTrue(analyze_item(self.db, self.old, text)["issues"])
         self.assertFalse(analyze_item(self.db, self.new, text)["issues"])
 
+    def test_shining_and_projectile_goal(self):
+        from poe2craft.quickbow import recommendation
+        text = ('Item Class: Bows\nRarity: Magic\nGreatbow of Shining\n--------\nItem Level: 60\n--------\n'
+                '{ Suffix Modifier "of Shining" (Tier: 3) — Attack }\n'
+                '+20(10-20) to Accuracy Rating\n5% increased Light Radius')
+        goals = [{"mod": "IncreaseSocketedGemLevel", "tier": 3}]
+        result = advise(self.db, self.new, text, goals, adaptive=True)
+        self.assertEqual(result["item"]["explicit"][0]["matches"][0]["tier"], 3)
+        title, hint = recommendation(result, True)
+        self.assertEqual(title, "Regal Orb")
+        self.assertIn("Next roll", hint)
+        haste = advise(self.db, self.new, text, [{"mod": "IncreasedAttackSpeed"}],
+                       adaptive=True, overlay_options=True)
+        self.assertIn("Essence of Haste", recommendation(haste, True)[0])
+        full = text.replace("Rarity: Magic", "Rarity: Rare").replace("Greatbow of Shining", "Greatbow") + (
+            '\n{ Suffix Modifier (Tier: 1) }\n18(17-19)% increased Attack Speed'
+            '\n{ Suffix Modifier (Tier: 3) }\nLeeches 7.85(7-7.9)% of Physical Damage as Life')
+        result = advise(self.db, self.new, full, goals, adaptive=True)
+        self.assertEqual(recommendation(result, True)[0], "Suffixes full")
+        self.assertIn("sufiksów", recommendation(result)[0])
+        hint = recommendation(result, True)[1]
+        self.assertIn("Chaos Orb", hint)
+        self.assertIn("Orb of Annulment", hint)
+        self.assertNotIn("Perfect Essence of Battle", hint)
+        high = full.replace("Item Level: 60", "Item Level: 82")
+        replacement = advise(self.db, self.new, high, [{"mod": "perfect_battle"}],
+                             adaptive=True, overlay_options=True)
+        self.assertIn("Perfect Essence of Battle", recommendation(replacement, True)[1])
+        repair = advise(self.db, self.new, high, goals, adaptive=True, overlay_options=True)
+        self.assertIn("Perfect Essence of Abrasion", recommendation(repair, True)[1])
+        self.assertNotIn("Perfect Essence of Battle", recommendation(repair, True)[1])
+
     def test_fixed_ranges(self):
         for side, tier, stat in [
             ("Prefix", 9, "Adds 1 to 15 Lightning Damage"),
