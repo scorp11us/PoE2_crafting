@@ -24,7 +24,7 @@ Replace 1 with the printed session ID. Omit the summary flag on advise for per-s
 
 See [currency coverage and the bow audit](bow-audit.md) for graded currency comparisons, single-action previews, material expenses and source conflicts.
 
-Only ordinary, non-unique Bows are enabled. The model enumerates legal prefixes of plans using Transmutation, Augmentation, Regal and Exalted Orbs. These add one affix each. The model preserves existing affixes. Optional grades, directional omens and [four essence upgrades](restart.md#optional-magic-to-rare-upgrades) extend these plans. Final DPS targets and numeric rolls within tiers are outside the model. The minimum item level tests family and slot compatibility of the required goals on a fresh base with the same slot adjustments.
+Only ordinary, non-unique Bows are enabled. The model enumerates legal prefixes of plans using Transmutation, Augmentation, Regal and Exalted Orbs. These add one affix each. The model preserves existing affixes. Optional grades, directional omens and [bow essence upgrades](restart.md#optional-magic-to-rare-upgrades) extend these plans. Final DPS targets and numeric rolls within tiers are outside the model. The minimum item level tests family and slot compatibility of the required goals on a fresh base with the same slot adjustments.
 
 Each transition uses the eligible tier weight divided by the total eligible weight. States with the same prefix count, blocked families and completed goals share future transitions at a given step. The calculation propagates floating-point probability mass without sampling. It stops on success, lack of rolls, an unreachable required goal or plan exhaustion. It compares fixed plans and replans after each observation. It cannot certify global optimality over other mechanics.
 
@@ -50,11 +50,29 @@ Replace the example session ID and file with your saved session and next observa
 | sinistral_exaltation | Exalted | Prefix |
 | dextral_exaltation | Exalted | Suffix |
 
-The planner compares each original plan with every placement of one enabled omen, across the selected grades. An omen filters only the affected draw and adds its price only when that step is used. A branch without eligible tiers stops before spending that step. This is a fixed-plan model. Each new observation starts a fresh comparison. Omen selections express availability for planning, not an inventory count. Repeated attempts assume equivalent supplies.
+By default the planner compares each original plan with every placement of one enabled omen across the selected grades. An omen filters only the affected draw and adds its price only when that step is used. A branch without eligible tiers stops before spending that step. This is a fixed-plan model. Each new observation starts a fresh comparison. Omen selections express availability for planning, not an inventory count. Repeated attempts assume equivalent supplies.
 
 The first-roll comparison sums chances of hitting any missing required goal on that roll among displayed routes. Overall success requires all required goals. Equal success and preference scores at 12 significant digits favor fewer omens before comparing expected operations. A directional roll can accelerate an early hit without improving the final success probability.
 
 Source checked 2026-12-21 — [PoE-Craft extras.json b8aecd3](https://github.com/YacineBedd/PoE-Craft/blob/b8aecd3/scraper/out/extras.json), fields forces, reqids and poe2dbDisabled. The live patch is unknown. The four combinations and three orb grades were checked against the existing single-roll preview. The estimates remain unverified in game.
+
+## Two omens on separate rolls
+
+Enable **Allow two omens on separate rolls** under **Advisor omens** or set `"omen_limit": 2` alongside `omens` in the plan JSON. This setting applies to add-only plans, two-step repairs and each fresh attempt. Each roll may use one compatible omen. Repeating an omen assumes two copies are available and charges both if both rolls take place. Existing sessions default to one. Each observation replans from the current item with the same per-plan limit. Check remaining supplies yourself.
+
+Try the [example](../examples/bow-two-omens.json) with the 1.0 bow profile and extras.json.
+
+```powershell
+python -m poe2craft advise examples/bow-magic.txt examples/bow-two-omens.json --summary
+```
+
+The Magic bow has T1 attack speed. The other targets are flat physical damage T3 or better, Dexterity T4 or better and Critical Damage Bonus T4 or better. The fictional budget is 4.4 Ex. The best affordable modeled route starts with Greater Essence of Abrasion for 2 Ex. Each subsequent Exalted Orb uses its own Omen of Dextral Exaltation, for 1.2 Ex per roll.
+
+- The first suffix roll has a 7.63723% chance of meeting the Dexterity target and 3.57995% for Critical Damage Bonus. It must hit one of the two targets to continue.
+- Only 11.2172% of attempts reach the second suffix roll. At that step the displayed odds average over both possible first hits. Copy the actual result to see the odds for the remaining target.
+- Overall completion is about 0.617954% per attempt. With one omen allowed, the best fully affordable route in this example gives about 0.356329%. These estimates depend on the imported pool and assumed prices.
+
+In each JSON strategy, `steps[].reach` is the probability of using that action. The `goal_odds` array follows the goals in input order and gives each goal's chance of being newly met conditional on using the action. `first_success` is the unconditional probability of first completing all required goals there. The step cost includes any omen. The calculation reuses shared draw sequences only when available slots, family exclusions, goal possibilities and remaining plan length permit the same transitions. It evaluates prices separately.
 
 ## Recovery of blocked rare bows
 

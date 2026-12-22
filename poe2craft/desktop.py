@@ -8,7 +8,8 @@ from tkinter.scrolledtext import ScrolledText
 
 from .advisor import advise, summary
 from .bows import bow_list, SHORT
-from .essences import ESSENCES
+from .essences import ESSENCES, REFERENCE
+from .bow_profile import PROFILE
 from .omens import OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
@@ -58,14 +59,23 @@ class Workbench:
         self.essences = {key: tk.BooleanVar() for key in ESSENCES}
         essence_menu = tk.Menu(menu, tearoff=False)
         menu.add_cascade(label="Advisor essences", menu=essence_menu)
+        extended = PROFILE in snapshot_info(db, self.snapshot)["source"]
         for key, enabled in self.essences.items():
-            essence_menu.add_checkbutton(label=ESSENCES[key][0], variable=enabled)
+            state = "normal" if extended or key in REFERENCE else "disabled"
+            essence_menu.add_checkbutton(label=ESSENCES[key].name, variable=enabled, state=state)
+        if not extended:
+            essence_menu.add_separator()
+            essence_menu.add_command(label="More essences in bow profile 1.0", state="disabled")
         self.omens = {key: tk.BooleanVar() for key in OMENS}
         submenu = tk.Menu(menu, tearoff=False)
         menu.add_cascade(label="Advisor omens", menu=submenu)
         for key, enabled in self.omens.items():
             name = key.replace("_", " ").title()
             submenu.add_checkbutton(label=f"{name} ({OMENS[key][1]})", variable=enabled)
+        self.omen_limit = tk.IntVar(value=1)
+        submenu.add_separator()
+        submenu.add_checkbutton(label="Allow two omens on separate rolls", variable=self.omen_limit,
+                                offvalue=1, onvalue=2)
         menu.add_command(label="Base details", command=lambda: self.run(self.details))
         menu.add_command(label="Currency index", command=lambda: self.show(
             "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog())))
@@ -162,6 +172,7 @@ class Workbench:
         self.last = text
         self.replace(text)
         self.grade.set(config.get("grade", "standard"))
+        self.omen_limit.set(config.get("omen_limit", 1))
         for key, enabled in self.essences.items():
             enabled.set(key in (config.get("essences") or []))
         for key, enabled in self.omens.items():
@@ -206,6 +217,10 @@ class Workbench:
             for i, (low, high) in enumerate(row["ranges"]):
                 text = text.replace("{" + str(i) + "}", f"({low:g}–{high:g})")
             warning = " • group present" if row["group_present"] else ""
+            if "tier" in row:
+                warning += f" • T{row['tier']} • modeled iLvl ≥ {row['minimum_ilvl']}"
+            else:
+                warning += " • raw export, may combine weapon classes"
             lines.append(f"{row['name']}  /  {row['affix']}{warning}\n{text}")
         self.show("\n\n".join(lines))
 
@@ -214,19 +229,24 @@ class Workbench:
         popup = tk.Toplevel(self.root)
         popup.title("Rates for previews and new sessions")
         ttk.Label(popup, text="Exalted Orbs per unit. Leave unknown rates blank.").grid(
-            row=0, columnspan=4, padx=10, pady=8)
+            row=0, column=0, padx=10, pady=8)
         fields = {}
+        tabs = ttk.Notebook(popup)
+        tabs.grid(row=1, column=0, padx=8)
         names = {key: key.replace("_", " ").title() for key in OMENS}
-        for key, name in (names | TRACKABLE).items():
-            if key in ("transmute", "augment", "regal", "exalt"):
-                continue
-            row = len(fields) % 14 + 1
-            column = 2 * (len(fields) // 14)
-            ttk.Label(popup, text=name).grid(row=row, column=column, sticky="w", padx=8)
-            field = ttk.Entry(popup, width=14)
-            field.grid(row=row, column=column+1, padx=8)
-            field.insert(0, str(self.extra_rates.get(key, "")))
-            fields[key] = field
+        orbs = {k: v for k, v in TRACKABLE.items()
+                if k not in ESSENCES and k not in ("transmute", "augment", "regal", "exalt")}
+        for label, entries in (("Orbs and omens", names | orbs),
+                               ("Essences", {k: v.name for k, v in ESSENCES.items()})):
+            page = ttk.Frame(tabs, padding=8)
+            tabs.add(page, text=label)
+            for i, (key, name) in enumerate(entries.items()):
+                row, column = i % 12, 2 * (i // 12)
+                ttk.Label(page, text=name).grid(row=row, column=column, sticky="w", padx=8)
+                field = ttk.Entry(page, width=12)
+                field.grid(row=row, column=column+1, padx=8)
+                field.insert(0, str(self.extra_rates.get(key, "")))
+                fields[key] = field
 
         def apply():
             rates = {k: f.get().strip() for k, f in fields.items() if f.get().strip()}
@@ -236,7 +256,7 @@ class Workbench:
             popup.destroy()
 
         ttk.Button(popup, text="Apply", command=lambda: self.run(apply)).grid(
-            row=15, columnspan=4, pady=8)
+            row=2, column=0, pady=8)
         popup.grab_set()
 
     def expense(self):
@@ -302,6 +322,7 @@ class Workbench:
         return self.text.get("1.0", "end-1c"), dict(
             essences=[key for key, enabled in self.essences.items() if enabled.get()],
             omens=[key for key, enabled in self.omens.items() if enabled.get()],
+            omen_limit=self.omen_limit.get(),
             goals=self.goals, grade=self.grade.get(), fresh_base_cost=fields.pop("Fresh") or None,
             base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
             rates=self.extra_rates | {k.lower(): v for k, v in fields.items() if v})

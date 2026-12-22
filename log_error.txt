@@ -155,3 +155,20 @@ Po Augmentation doradca uwzględniał słabszą esencję mimo braku szans
 na wymaganą celność T4 w ostatnim kroku. Teraz sprawdza tylko przyszłe
 pule i pomija plany bez nowych sukcesów na końcu. Test regresji
 wybiera Greater Essence of Battle od razu na examples/bow-magic.txt.
+
+2026-12-22 | DATA-017 | CZĘŚCIOWO ROZWIĄZANE | Zakresy esencji dla łuków
+Eksporter PoE-Craft łączy zakresy dla kilku klas broni w extras.json.
+Profil 1.0 sprawdza teraz 21 efektów na podstawie identyfikatorów Bow
+z Path of Building 4ca8cb2 i zakresów RePoE 6e752dd. Greater Essence
+of Haste daje w tym modelu 14–16% zamiast ogólnego 14–25%. Profil
+referencyjny zachowuje cztery warianty. PoE2DB nadal zwraca HTTP 403
+dla Greater Essence of Haste i Omen of Dextral Exaltation. Minimalny
+poziom oraz działanie omenów w bieżącej wersji wymagają prób w grze.
+
+2026-12-22 | PERF-019 | CZĘŚCIOWO ROZWIĄZANE | Długie porównywanie planów
+Test na Normal Dualstring Bow iLvl 82 z celem Attack Speed T2, standard,
+wszystkimi esencjami i limitem dwóch omenów przekraczał 55 sekund.
+Po współdzieleniu obliczeń i grupowaniu trafień ostatniego losowania
+1329 planów obliczono w około 7,5 s na maszynie testowej. Dla 654
+porównanych planów kolejność pozostała bez zmian. Przy wielu opcjach
+okno nadal może czekać na obliczenia. Czasy zależą od sprzętu i celów.

@@ -106,7 +106,8 @@ def observe(db, session, text, confirm=None):
 
 def _current(db, snapshot, text, config):
     report = advise(db, snapshot, text, config["goals"], grade=config.get("grade", "standard"),
-                    omens=config.get("omens"), rates=config.get("rates"),
+                    omens=config.get("omens"), omen_limit=config.get("omen_limit", 1),
+                    rates=config.get("rates"),
                     fresh_base_cost=config.get("fresh_base_cost"), essences=config.get("essences"))
     # Copies of an intermediate state have no known price.
     report.pop("cheapest", None)

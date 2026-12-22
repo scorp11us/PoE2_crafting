@@ -33,11 +33,17 @@ def expand_prices(prices):
     return result
 
 
-def variants(plan, enabled):
-    """Compare the original with each possible placement of one directional omen."""
-    yield plan
-    for i, action in enumerate(plan):
-        for omen in enabled:
-            code = action + "+" + omen
-            if code in COMBINATIONS:
-                yield plan[:i] + [code] + plan[i+1:]
+def variants(plan, enabled, limit=1):
+    """Place at most one omen per operation. Each placement consumes a separate copy."""
+    def place(actions, start, remaining):
+        yield actions
+        if not remaining:
+            return
+        for i in range(start, len(actions)):
+            for omen in enabled:
+                code = actions[i] + "+" + omen
+                if code in COMBINATIONS:
+                    changed = actions[:i] + [code] + actions[i+1:]
+                    yield from place(changed, i+1, remaining-1)
+
+    yield from place(plan, 0, limit)

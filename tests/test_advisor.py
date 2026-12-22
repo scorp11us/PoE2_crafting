@@ -154,6 +154,10 @@ class BowTests(unittest.TestCase):
         route = routes["transmute", "augment"]
         self.assertAlmostEqual(route["probability"], 1/4 + 1/12)
         self.assertEqual(route["next_goal_odds"], [.25, .25])
+        # Only Damage T1 or Speed can still finish after the first roll.
+        self.assertEqual(route["steps"][1]["reach"], 0.5)
+        self.assertAlmostEqual(route["steps"][1]["goal_odds"][0], 1/6)
+        self.assertAlmostEqual(route["steps"][1]["goal_odds"][1], 0.5)
         self.assertAlmostEqual(route["budget_chance"]["lower"], 1/3)
         self.assertAlmostEqual(route["expected_cost"], 1.5 * 3)
         self.assertEqual(routes["transmute", "regal"]["budget_chance"]["upper"], 0)
@@ -183,6 +187,9 @@ class BowTests(unittest.TestCase):
                       [dict(mod="Speed")] * 2, [dict(mod="Cold", priority="optional")]):
             with self.assertRaises(ValueError):
                 self.plan(bow(), goals=goals)
+        for limit in (False, 0, 3, "2"):
+            with self.assertRaises(ValueError):
+                self.plan(bow(), omen_limit=limit)
         with self.assertRaisesRegex(ValueError, "non-unique"):
             self.plan(bow("Unique"))
         self.db.execute("UPDATE item_classes SET name='Other' WHERE class_id='Bows'")
@@ -229,13 +236,23 @@ class BowTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         ui = Workbench(root, self.db)
         ui.blank()
+        ui.extra_rates = {"greater_haste": "0.5", "dextral_exaltation": "1.5"}
+        ui.prices()
+        root.update_idletasks()
+        popup = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+        self.assertLessEqual(popup.winfo_reqwidth(), 890)
+        self.assertLessEqual(popup.winfo_reqheight(), 650)
+        next(w for w in popup.winfo_children() if w.winfo_class() == "TButton").invoke()
+        self.assertEqual(ui.extra_rates, {"greater_haste": "0.5", "dextral_exaltation": "1.5"})
         ui.mod.current(list(ui.mods).index("Speed"))
         ui.add()
         ui.preview()
         ui.fields["Fresh"].insert(0, "0.5")
         ui.essences["battle"].set(True)
         ui.omens["dextral_exaltation"].set(True)
+        ui.omen_limit.set(2)
         ui.begin()
+        ui.omen_limit.set(1)
         ui.essences["battle"].set(False)
         ui.fields["Fresh"].delete(0, "end")
         ui.omens["dextral_exaltation"].set(False)
@@ -251,6 +268,7 @@ class BowTests(unittest.TestCase):
         self.assertFalse(ui.watch.get())
         self.assertTrue(ui.omens["dextral_exaltation"].get())
         self.assertTrue(ui.essences["battle"].get())
+        self.assertEqual(ui.omen_limit.get(), 2)
         self.assertEqual(ui.fields["Fresh"].get(), "0.5")
         self.assertIn("Required goals met", ui.output.get("1.0", "end"))
 

@@ -13,7 +13,7 @@ python -m poe2craft advise examples/bow-magic.txt examples/bow-essences.json --s
 When slots or modifier families block required goals on a Rare bow, the advisor checks [one-step recovery options](bow-advisor.md#recovery-of-blocked-rare-bows). If prices and a budget are available, it also compares the probability of meeting **all required goals** on that same bow in at most two operations.
 
 1. Begin with a priced Annulment or Chaos option that can open a path or complete the bow in one step. The ordinary one-step table still shows unpriced alternatives.
-2. For each possible removal and replacement, stop on success. Otherwise evaluate one priced Exalted or Chaos roll using the new pool, occupied families, available slots and fractured modifiers. Compare mode allows different grades across the two repair steps. At most one enabled directional omen may be used across both.
+2. For each possible removal and replacement, stop on success. Otherwise evaluate one priced Exalted or Chaos roll using the new pool, occupied families, available slots and fractured modifiers. Compare mode allows different grades across the two repair steps. The default permits one directional omen across both rolls. With [two omens enabled](bow-advisor.md#two-omens-on-separate-rolls), each roll can use its own compatible omen.
 3. For each first result, select the highest conditional chance affordable after the first spend. Stop if none can finish. Weight those chances by the probabilities of the first results. Select the first action with the highest combined chance, favoring the lower maximum spend on a tie.
 
 The **share of outcomes by next action** describes how often each response would be chosen. Only the **Goals met** share is an immediate success. For example, on a toy pool where Annulment clears the right family half the time and the following Exalted roll succeeds one third of the time, the finish chance is 1/6. With prices 0.25 and 1 Ex, this requires a budget of 1.25 Ex even though the average spend is 0.75 Ex.
@@ -32,16 +32,21 @@ The search covers the listed repair actions and fixed fresh plans. It excludes l
 
 ## Optional Magic to Rare upgrades
 
-Select **Advisor essences**, set individual prices in **Other rates**, or use the following IDs in the JSON `essences` array and `rates` object. The advisor considers these alternatives at the Regal step. No directional omen applies to the essence itself. A modeled guarantee covers the listed prefix tier only. Numerical rolls within that tier vary.
+Select **Advisor essences** and enter prices under **Other rates → Essences**. In JSON use the same IDs in `essences` and `rates`. For each family below, prefix the ID with `lesser_` or `greater_` for those variants, e.g. `lesser_haste`, `haste`, `greater_haste`. Each replaces the Regal step. No directional omen applies to the essence itself.
 
-| ID | Prefix | Ordinary mod level | Assumed minimum item level |
-|---|---|---:|---:|
-| lesser_battle | +61–84 Accuracy Rating | 18 | 20 |
-| battle | +124–167 Accuracy Rating | 36 | 40 |
-| greater_battle | +237–346 Accuracy Rating | 58 | 60 |
-| lesser_electricity | Adds 1 to 13–19 Lightning Damage | 8 | 12 |
+The **1.0** profile with extras.json supports all 21 variants below. Each cell gives the modeled tier and minimum item level. The threshold is the higher of the ordinary mod level and the assumed Path of Building tierLevel gate. Preview the currency to see its numerical ranges. A modeled guarantee covers the tier only.
 
-The imported effect must match one eligible ordinary tier by group, level, template and ranges. Fixed lightning damage may be encoded as a constant or a 1–1 range. The bow needs a free Rare prefix and a compatible family. On the example Magic bow, Greater Essence of Battle meets the T4 accuracy goal in one modeled action. Use **Record result** or **Confirm last** to identify the essence. A copied upgrade alone can look like a Regal Orb.
+| ID | Modifier | Side | Lesser | Regular | Greater |
+|---|---|---|---|---|---|
+| abrasion | Added physical damage | Prefix | T8 / 12 | T5 / 46 | T3 / 60 |
+| battle | Accuracy rating | Prefix | T8 / 20 | T6 / 40 | T4 / 60 |
+| electricity | Added lightning damage | Prefix | T9 / 12 | T6 / 46 | T4 / 60 |
+| flames | Added fire damage | Prefix | T9 / 12 | T6 / 46 | T4 / 60 |
+| haste | Attack speed | Suffix | T4 / 22 | T3 / 40 | T2 / 60 |
+| ice | Added cold damage | Prefix | T9 / 12 | T6 / 46 | T4 / 60 |
+| seeking | Increased critical hit chance | Suffix | T5 / 23 | T4 / 40 | T3 / 60 |
+
+The **reference** profile retains all three Battle variants and Lesser Electricity. It requires exact template and range matches with the raw effects. Tier numbering can differ between profiles. The 1.0 profile checks the exported name, side, group and mod level, then looks up exactly one ordinary bow tier with the bow-specific ranges. Both profiles require a compatible family and an available Rare slot on the correct side. Use **Record result** or **Confirm last** to identify the essence. A copied upgrade alone can look like a Regal Orb.
 
 ### Evidence checked 2026-12-22
 
@@ -49,4 +54,6 @@ The imported effect must match one eligible ordinary tier by group, level, templ
 - [RePoE 6e752dd](https://github.com/repoe-fork/poe2/tree/6e752dd/data) describes the Magic to Rare upgrade and guaranteed modifier in base_items.json and the corresponding stats in mods.json. The export identifies client 1.0.0.5.3.
 - [Path of Building PoE2 4ca8cb2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/4ca8cb2/src/Data/Essence.lua) links the bow effects to ordinary modifiers. The implementation uses tierLevel as a conservative eligibility gate. The true in-game item level restriction remains unverified.
 
-Direct checks of PoE2DB returned HTTP 403 in this environment. Conflicting effects such as Greater Essence of Haste remain outside the planner. Verify the current game tooltip before spending. See [alternative sources](alternative-sources.md) and [issue log](../log_error.txt).
+Direct checks of PoE2DB returned HTTP 403 in this environment. The [PoE-Craft exporter](https://github.com/YacineBedd/PoE-Craft/blob/b8aecd3/scraper/build_extras.py) takes the widest matching ranges across classes. For Greater Essence of Haste this yields 14–25%. The bow-specific ID LocalIncreasedAttackSpeed4 gives 14–16%. Seeking uses increased critical chance in profile 1.0. No conversion of the older flat critical chance is assumed. Perfect, Abyss and random attribute effects remain outside these plans.
+
+Set `POB_ESSENCE` to the local path of the pinned Essence.lua and `REPOE_DATA` and `POE_CRAFT_OUT` to the corresponding export directories. Run `python -m unittest tests.test_bow_plans -v` to check the source mappings and example. The test reads the Lua file as text. Verify the current game tooltip before spending. See [alternative sources](alternative-sources.md) and [issue log](../log_error.txt).

@@ -228,7 +228,7 @@ def main():
                 text = args.file.read_text(encoding="utf-8-sig")
                 config = json.loads(args.config.read_text(encoding="utf-8-sig"))
                 fields = {"goals", "rates", "budget", "base_cost", "grade", "omens",
-                          "fresh_base_cost", "essences"}
+                          "fresh_base_cost", "essences", "omen_limit"}
                 if not isinstance(config, dict) or "goals" not in config or set(config) - fields:
                     raise ValueError("Expected goals and supported advisor settings")
                 if args.start:

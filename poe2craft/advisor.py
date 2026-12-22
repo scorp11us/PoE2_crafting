@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from fractions import Fraction
+from functools import lru_cache
 
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
@@ -68,78 +69,142 @@ def _paths(rarity, free):
             yield [action, *tail]
 
 
-def _evaluate(plan, pools, limits, required, present, prices, base, budget, goals):
-    # States share the same future when slot counts, excluded families and goals agree.
-    states = {(0, frozenset(), present): 1.0}
-    successes, misses = [], defaultdict(float)
-    total_cost = base
-    mean_steps = 0
-    bonus = [0.0] * len(goals)
-    next_odds = [0.0] * len(goals)
-    priced = all(a in prices for a in plan)
-    steps = []
-    for i, action in enumerate(plan):
+def _stepper(pools, limits, required, present, goal_count):
+    """Reuse identical draw sequences within one item preview, independent of prices."""
+    # Assign a bit to each exclusion family so draws need no temporary sets.
+    families = {f for pool in pools.values() for _, group, _ in pool for f in group}
+    codes = {name: 1 << i for i, name in enumerate(sorted(families))}
+    pools = {a: {(side, sum(codes[f] for f in group), bit): weight
+                 for (side, group, bit), weight in pool.items()} for a, pool in pools.items()}
+    keys = {}
+    canonical = {}
+    for action, pool in pools.items():
+        orb = action.split("+")[0]
+        rarity = "rare" if orb in ESSENCES else ROLLS[orb][2]
+        identity = rarity, tuple(pool.items())
+        canonical[action] = keys.setdefault(identity, action)
+    targets = {a: frozenset(k for k in pool if k[2] & required) for a, pool in pools.items()}
+
+    @lru_cache(maxsize=40000)
+    def final_draw(action, available, blocked):
+        # No later exclusion depends on the identity of a missed modifier.
+        weights = defaultdict(int)
+        for (side, families, bit), weight in pools[action].items():
+            if available[side] and not blocked & families:
+                if weight is None:
+                    raise ValueError("Unknown weights in the reachable pool")
+                weights[bit] += weight
+        total = sum(weights.values())
+        return tuple((None, 0, bit, w / total) for bit, w in weights.items())
+
+    def advance(states, i, action, remaining, future):
         after = defaultdict(float)
         orb = action.split("+")[0]
         free = limits["rare" if orb in ESSENCES else ROLLS[orb][2]]
         pool = pools[action]
-        targets = {key for future in plan[i+1:] for key in pools[future] if key[2] & required}
-        reached = hits = failed = 0.0
+        reached = hits = failed = stalled = 0.0
+        bonus = [0.0] * goal_count
+        rolls = [0.0] * goal_count
         for (prefixes, blocked, mask), mass in states.items():
             available = (free[0] > prefixes, free[1] > i - prefixes)
-            candidates = [(side, families, bit, weight)
-                          for (side, families, bit), weight in pool.items()
-                          if available[side] and blocked.isdisjoint(families)]
+            if remaining:
+                candidates = [(side, families, bit, weight)
+                              for (side, families, bit), weight in pool.items()
+                              if available[side] and not blocked & families]
+                if any(w is None for *_, w in candidates):
+                    raise ValueError("Unknown weights in the reachable pool")
+                denominator = sum(w for *_, w in candidates)
+            else:
+                candidates = final_draw(action, available, blocked)
+                denominator = 1
             if not candidates:
-                misses[total_cost] += mass
+                stalled += mass
                 continue
-            if any(w is None for *_, w in candidates):
-                raise ValueError("Unknown weights in the reachable pool")
-            denominator = sum(w for *_, w in candidates)
             reached += mass
             for side, families, bit, weight in candidates:
                 chance = mass * weight / denominator
-                if not i and bit:
-                    next_odds[bit.bit_length() - 1] += chance
+                if bit and not mask & bit:
+                    rolls[bit.bit_length() - 1] += chance
                 updated = mask | bit
                 if updated & required == required:
                     hits += chance
-                    for j in range(len(goals)):
+                    for j in range(goal_count):
                         if updated & (1 << j):
                             bonus[j] += chance
                     continue
-                count = prefixes + (side == 0)
-                excluded = blocked | families
-                remaining = (limits["rare"][0] - count, limits["rare"][1] - (i + 1 - count))
                 missing = required & ~updated
-                if missing.bit_count() <= len(plan) - i - 1:
+                if missing.bit_count() <= remaining:
+                    count = prefixes + (side == 0)
+                    excluded = blocked | families
+                    slots_left = (limits["rare"][0] - count, limits["rare"][1] - (i + 1 - count))
                     possible = 0
-                    for s, fam, flag in targets:
-                        if remaining[s] and excluded.isdisjoint(fam):
+                    for s, fam, flag in future:
+                        if slots_left[s] and not excluded & fam:
                             possible |= flag
                     if possible & missing == missing:
                         after[count, excluded, updated] += chance
                         continue
                 failed += chance
+        return after, reached, hits, failed, stalled, bonus, rolls
+
+    cache = {}
+
+    def steps(plan):
+        sequence = tuple(canonical[a] for a in plan)
+        future = frozenset()
+        suffixes = []
+        for action in reversed(sequence):
+            suffixes.append(future)
+            future = future | targets[action]
+        if not targets[sequence[-1]]:
+            return
+        states = {(0, 0, present): 1.0}
+        for i, action in enumerate(sequence):
+            # Future goals and remaining rolls determine pruning of earlier draws.
+            remaining = len(sequence) - i - 1
+            key = sequence[:i+1], remaining, suffixes[remaining]
+            if key not in cache:
+                if len(cache) >= 128:
+                    cache.clear()
+                cache[key] = advance(states, i, action, remaining, suffixes[remaining])
+            result = cache[key]
+            states = result[0]
+            yield result[1:]
+
+    return steps
+
+
+def _evaluate(plan, stepper, prices, base, budget, goals):
+    successes, misses = [], defaultdict(float)
+    total_cost = base
+    mean_steps = 0
+    bonus = [0.0] * len(goals)
+    priced = all(a in prices for a in plan)
+    steps = []
+    for action, (reached, hits, failed, stalled, joint, rolls) in zip(plan, stepper(plan)):
         if not reached:
             return None
+        if stalled:
+            misses[total_cost] += stalled
         total_cost += prices.get(action, 0)
         if failed:
             misses[total_cost] += failed
         mean_steps += reached
         if hits:
             successes.append((total_cost, hits))
-        steps.append(dict(action=action, reach=reached, first_success=hits))
-        states = after
+            bonus = [a + b for a, b in zip(bonus, joint)]
+        steps.append(dict(action=action, reach=reached, first_success=hits,
+                          goal_odds=[min(1.0, p / reached) for p in rolls],
+                          cost=float(prices[action]) if action in prices else None))
     # A shorter prefix already covers every attainable success in this case.
-    if not steps[-1]["first_success"]:
+    if not steps or not steps[-1]["first_success"]:
         return None
     failures = list(misses.items())
     total = sum(w for _, w in successes)
     if total > 1:
         successes = [(c, w / total) for c, w in successes]
     p = min(1.0, total)
-    result = dict(plan=plan, steps=steps, probability=p, next_goal_odds=next_odds,
+    result = dict(plan=plan, steps=steps, probability=p, next_goal_odds=steps[0]["goal_odds"],
                   joint_success=bonus, mean_steps=mean_steps,
                   steps_to_success=mean_steps / p if p else None,
                   expected_cost=None, budget_chance=None)
@@ -152,7 +217,9 @@ def _evaluate(plan, pools, limits, required, present, prices, base, budget, goal
 
 
 def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",
-           omens=None, fresh_base_cost=None, essences=None):
+           omens=None, fresh_base_cost=None, essences=None, omen_limit=1):
+    if type(omen_limit) is not int or omen_limit not in (1, 2):
+        raise ValueError("Choose one or two directional omens per plan")
     if essences is None:
         essences = []
     if not isinstance(essences, list) or any(not isinstance(e, str) or e not in ESSENCES for e in essences):
@@ -216,7 +283,8 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     result["bow_profile"] = "1.0" if PROFILE in source else "reference"
     result["warnings"] = []
     if omens:
-        result["warnings"].append("Comparing up to one directional omen per plan. Recheck after each roll.")
+        limit = "one directional omen" if omen_limit == 1 else "two directional omens on separate rolls"
+        result["warnings"].append(f"Comparing up to {limit} per plan. Recheck after each roll.")
     if essences:
         result["warnings"].append("Essence guarantees refer to the modeled tier only. Check in-game eligibility.")
     if item["base"] in DISPUTED:
@@ -249,10 +317,11 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         for code in essences:
             row = essence_row(db, snapshot, item["item_level"], rows, code)
             if row:
-                pools[code] = {(0, frozenset(row["families"]), flag(row)): 1}
+                side = int(row["affix"] == "suffix")
+                pools[code] = {(side, frozenset(row["families"]), flag(row)): 1}
                 enabled.append(code)
             else:
-                result["warnings"].append(f"{ESSENCES[code][0]} unavailable. Check group, level and extras.")
+                result["warnings"].append(f"{ESSENCES[code].name} unavailable. Check family, level, extras and bow profile.")
     needed = [choices[1 << i] for i, g in enumerate(goals)
               if not g["met"] and g["priority"] == "required"]
     if not _fits(needed, dict(enumerate(limits["rare"])), frozenset()):
@@ -264,11 +333,12 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             if fresh_base_cost is not None:
                 blank = f"Rarity: Normal\n{item['base_id']}\n--------\nItem Level: {item['item_level']}"
                 fresh = advise(db, snapshot, blank, raw_goals, rates=rates, base_cost=fresh_base_cost,
-                               grade=grade, omens=omens, essences=essences)
+                               grade=grade, omens=omens, essences=essences, omen_limit=omen_limit)
             result.update(compare_repairs(db, snapshot, text, item, catalog, flag, required,
-                                          grade, omens, prices, result["recovery"], fresh))
+                                          grade, omens, prices, result["recovery"], fresh, omen_limit))
             budget_pick(result, None if funds is None else funds - base)
         return dict(result, status="blocked")
+    stepper = _stepper(pools, limits, required, present, len(goals))
     seen_routes = set()
     for plan in _paths(item["rarity"], {r: sum(v) for r, v in limits.items()}):
         if len(plan) < len(needed):
@@ -276,11 +346,11 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         for variant in (("standard", "greater", "perfect") if grade == "compare" else (grade,)):
             actions = plan if variant == "standard" else [variant + "_" + a for a in plan]
             for upgraded in upgrades(actions, enabled):
-                for route in variants(upgraded, omens):
+                for route in variants(upgraded, omens, omen_limit):
                     if tuple(route) in seen_routes:
                         continue
                     seen_routes.add(tuple(route))
-                    strategy = _evaluate(route, pools, limits, required, present, prices, base, funds, goals)
+                    strategy = _evaluate(route, stepper, prices, base, funds, goals)
                     if strategy and strategy["probability"]:
                         result["strategies"].append(strategy)
     strategies = result["strategies"]
@@ -397,9 +467,19 @@ def summary(report):
             lines.append("Within remaining budget   " + " → ".join(best["plan"]))
     if report.get("affordable", True):
         lines.append("Next for single-attempt success  •  " + action_label(best["plan"][0]))
+        lines.append(f"Finish all required goals this attempt   {best['probability']:.6%}")
     for g, p in zip(report["goals"], best["next_goal_odds"]):
         if not g["met"]:
             lines.append(f"Next roll   {p:.5%}   {g['label']}")
+    if report.get("affordable", True) and len(best["steps"]) > 1:
+        lines.append("Plan • odds for each modifier if you reach that roll")
+        for i, step in enumerate(best["steps"], 1):
+            price = "unknown cost" if step["cost"] is None else f"{step['cost']:g} Ex"
+            lines.append(f"{i}. {action_label(step['action'])}   {price}   reach {step['reach']:.4%}")
+            for g, chance in zip(report["goals"], step["goal_odds"]):
+                if chance:
+                    lines.append(f"    {chance:.5%}   {g['label']}")
+        lines.append("Copy the bow again after each roll to recalculate.")
     if any("+" in s["plan"][0] for s in report["strategies"]):
         lines.append("First-roll comparison (before budget limits)")
         seen = set()

@@ -27,7 +27,7 @@ The index uses 165 distinct English names from the Currency category of [Exiled 
 
 | Mode | Coverage |
 |---|---|
-| Advisor and preview | Transmutation, Augmentation, Regal and Exalted, each in three grades, plus [four optional essences](restart.md) |
+| Advisor and preview | Transmutation, Augmentation, Regal and Exalted, each in three grades, plus [up to 21 optional essences](restart.md) |
 | Recovery and preview | Annulment and three grades of Chaos |
 | Single currency preview | Alchemy and Fracturing |
 | Value ranges | Divine, without a probability assumption for numeric rolls |
@@ -38,7 +38,7 @@ Advisor grade defaults to standard. Compare evaluates three sets of same-grade a
 
 The minimum modifier levels in currencies2.json are 44 and 70 for Greater and Perfect Transmutation and Augmentation, 35 and 50 for Regal, Exalted and Chaos. These floors filter the entire eligible tier pool before normalization. On the synthetic rare Dualstring Bow in examples/bow.txt the model gives the T1 projectile skill suffix a one-roll chance of 0.10946% with standard Exalted, 0.23978% with Greater and 0.37587% with Perfect. A higher chance alone does not establish cost efficiency.
 
-Alchemy assumes replacement of unfractured Normal or Magic explicits by four sequential draws. Marginal inclusion probabilities sum to four. Annulment and Chaos assume uniform removal among eligible non-fractured mods. Chaos recomputes the pool after removal, allowing the same family to return. Its replacement probabilities are conditional on the selected branch. Fracture assumes one uniform choice among at least four explicit mods on an unfractured Rare bow. A directional omen in Preview omen restricts the added side for Regal and Exalted or the removed side for Annulment and Chaos. The bow advisor can also compare one directional Coronation or Exaltation per plan. Directional Annulment and Erasure also appear in [recovery for blocked rare bows](restart.md). Other omens and special mechanics require further verification.
+Alchemy assumes replacement of unfractured Normal or Magic explicits by four sequential draws. Marginal inclusion probabilities sum to four. Annulment and Chaos assume uniform removal among eligible non-fractured mods. Chaos recomputes the pool after removal, allowing the same family to return. Its replacement probabilities are conditional on the selected branch. Fracture assumes one uniform choice among at least four explicit mods on an unfractured Rare bow. A directional omen in Preview omen restricts the added side for Regal and Exalted or the removed side for Annulment and Chaos. The bow advisor compares up to one directional omen by default. It can optionally use two on separate rolls. Directional Annulment and Erasure also appear in [recovery for blocked rare bows](restart.md). Other omens and special mechanics require further verification.
 
 Choose a currency in the Record result row and use Preview selected currency. Manual confirmation checks the observed transition. Clipboard inference alone cannot identify grades. Use Log expense for additional costs only. It never changes item state. Avoid double counting a confirmed operation. Effects shows exported values and current group occupancy, without promising eligibility, replacement results or success probabilities.
 

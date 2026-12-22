@@ -9,7 +9,7 @@ from .omens import OMENS, variants
 
 
 def compare_repairs(db, snapshot, text, item, catalog, flag, required, grade, omens,
-                    prices, options, fresh):
+                    prices, options, fresh, omen_limit):
     """Compare affordable finishes independently of the optional expected cost of restarting."""
     report = {"repair_curves": []}
     restart = None
@@ -74,7 +74,7 @@ def compare_repairs(db, snapshot, text, item, catalog, flag, required, grade, om
             return tuple(choices)
         for code in actions:
             orb, _, omen = code.partition("+")
-            if used_omen and omen:
+            if used_omen and omen and omen_limit == 1:
                 continue
             side = OMENS[omen][1] if omen else None
             if orb in CHAOS:

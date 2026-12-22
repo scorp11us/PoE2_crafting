@@ -22,7 +22,7 @@ SPECIAL = {"alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
            "fracture": "Fracturing Orb", "divine": "Divine Orb",
            **{k: k.replace("_", " ").title() + " Orb" for k in CHAOS}}
 TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL,
-             **{k: v[0] for k, v in ESSENCES.items()}}
+             **{k: v.name for k, v in ESSENCES.items()}}
 
 
 class UnavailableRoll(ValueError):
@@ -87,10 +87,11 @@ def preview(db, snapshot, text, action, side=None):
     changes = item["slot_adjustments"]
     if action in ESSENCES:
         row = essence_row(db, snapshot, item["item_level"], pool, action)
-        if rarity != "magic" or row is None or slots("rare", changes, item["matched_counts"])["prefix"] <= 0:
-            raise ValueError("Requires a compatible Magic bow, sufficient level and matching extras.json")
+        free = slots("rare", changes, item["matched_counts"])
+        if rarity != "magic" or row is None or free[row["affix"]] <= 0:
+            raise ValueError("Check Magic bow, free side, family, level, extras.json and bow profile (1.0 for extended essences)")
         return dict(result, model="Magic to Rare. Fixed modifier tier, not fixed numeric rolls.",
-                    outcomes=[dict(mod_id=row["mod_id"], tier=row["tier"], affix="prefix",
+                    outcomes=[dict(mod_id=row["mod_id"], tier=row["tier"], affix=row["affix"],
                                    probability=1.0, ranges=row["ranges"], template=row["template"])])
     if action in ROLLS:
         _, source, target = ROLLS[action]
@@ -158,6 +159,12 @@ def catalog():
 
 def preview_summary(report):
     lines = [report["currency"] + "   /   unverified", report.get("model", "Single draw")]
+    for row in report["outcomes"]:
+        if "template" in row:
+            text = row["template"]
+            for i, (low, high) in enumerate(row["ranges"]):
+                text = text.replace("{" + str(i) + "}", str(low) if low == high else f"({low}–{high})")
+            lines.append(f"{row['affix'].title()} T{row['tier']}   {text}")
     for r in report.get("ranges", []):
         lines.append(f"{r['group']} T{r['tier']}  {r['values']} → {r['ranges']}")
     for branch in report["branches"]:
@@ -183,7 +190,19 @@ def effects(db, snapshot, text):
                          (snapshot,)).fetchall()
     if not records:
         raise ValueError("Reimport the catalog with extras.json to see bow essences and alloys")
-    return [dict(row, ranges=json.loads(row["ranges"]),
-                 group_present=row["group_id"] in item["blocked_families"],
-                 free_on_current_side=item["open_slots"][row["affix"]],
-                 verification="unverified") for row in records]
+    pool = normal_pool(db, snapshot, item["base_id"], 2**63 - 1)
+    actions = {spec.name: code for code, spec in ESSENCES.items()}
+    result = []
+    for row in records:
+        effect = dict(row, ranges=json.loads(row["ranges"]),
+                      group_present=row["group_id"] in item["blocked_families"],
+                      free_on_current_side=item["open_slots"][row["affix"]],
+                      verification="unverified")
+        code = actions.get(row["name"])
+        if code:
+            tier = essence_row(db, snapshot, 2**63 - 1, pool, code)
+            if tier:
+                effect.update(template=tier["template"], ranges=tier["ranges"], tier=tier["tier"],
+                              action=code, minimum_ilvl=max(ESSENCES[code].gate, row["mod_level"]))
+        result.append(effect)
+    return result
