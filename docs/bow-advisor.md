@@ -55,3 +55,24 @@ The planner compares each original plan with every placement of one enabled omen
 The first-roll comparison sums chances of hitting any missing required goal on that roll among displayed routes. Overall success requires all required goals. Equal success and preference scores at 12 significant digits favor fewer omens before comparing expected operations. A directional roll can accelerate an early hit without improving the final success probability.
 
 Source checked 2026-12-21 — [PoE-Craft extras.json b8aecd3](https://github.com/YacineBedd/PoE-Craft/blob/b8aecd3/scraper/out/extras.json), fields forces, reqids and poe2dbDisabled. The live patch is unknown. The four combinations and three orb grades were checked against the existing single-roll preview. The estimates remain unverified in game.
+
+## Recovery of blocked rare bows
+
+When the remaining required goals cannot fit because of slots or modifier families, the advisor checks one Orb of Annulment or Chaos Orb operation. Chaos follows the selected grade. Compare includes all three grades. In **Advisor omens** select Sinistral (prefix) or Dextral (suffix) Annulment or Erasure to compare side-restricted removal. Erasure restricts removal only. Chaos replacement uses all eligible sides and may roll the removed family again.
+
+```powershell
+python -m poe2craft advise examples/bow-blocked.txt examples/bow-recovery.json --summary
+```
+
+The example prices are fictional. The wrong projectile skill tier blocks T1. Removing one of three unfractured modifiers uniformly gives a 1/3 chance of freeing that family. Restricting removal to the two suffixes gives 1/2, with a 1/2 chance of losing the required attack speed modifier.
+
+- **Finish** means every required goal is met immediately.
+- **Open** means unfinished with compatible slots and families at the item's level. It assumes ordinary additions are available. It does not guarantee success, affordability or availability at a particular grade.
+- **Still blocked** is the remaining probability. These three outcomes are mutually exclusive.
+- **Removal risk** overlaps those outcomes. It counts removal of any currently met required modifier even if the replacement restores it. Fractured modifiers are excluded.
+
+The list omits actions with no path to open or complete, empty eligible pools or missing replacement weights. Known over-budget choices appear last. Within each group the order favors lower removal risk, then immediate completion, then opening a path. Costs cover only this operation. Unknown prices are shown explicitly. A new copy is required before planning the next step. This does not optimize repeated removal chains.
+
+Use **Record result** with the orb and optional omen or **Confirm last** after a clipboard change. Confirmation checks the transition against eligible removals and replacements. An identical item copy cannot establish consumption. A copy without any explicit mods on a rare bow still fails ordinary item validation.
+
+Source scope — [PoE-Craft extras.json b8aecd3](https://github.com/YacineBedd/PoE-Craft/blob/b8aecd3/scraper/out/extras.json), forces and reqids for Annulment and Erasure reviewed 2026-12-22. No new game patch verification. Uniform selection and replacement weights remain model assumptions.

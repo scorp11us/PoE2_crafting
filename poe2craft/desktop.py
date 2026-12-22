@@ -206,16 +206,17 @@ class Workbench:
         popup = tk.Toplevel(self.root)
         popup.title("Rates for previews and new sessions")
         ttk.Label(popup, text="Exalted Orbs per unit. Leave unknown rates blank.").grid(
-            row=0, columnspan=2, padx=10, pady=8)
+            row=0, columnspan=4, padx=10, pady=8)
         fields = {}
         names = {key: key.replace("_", " ").title() for key in OMENS}
         for key, name in (names | TRACKABLE).items():
             if key in ("transmute", "augment", "regal", "exalt"):
                 continue
-            row = len(fields) + 1
-            ttk.Label(popup, text=name).grid(row=row, column=0, sticky="w", padx=8)
+            row = len(fields) % 12 + 1
+            column = 2 * (len(fields) // 12)
+            ttk.Label(popup, text=name).grid(row=row, column=column, sticky="w", padx=8)
             field = ttk.Entry(popup, width=14)
-            field.grid(row=row, column=1, padx=8)
+            field.grid(row=row, column=column+1, padx=8)
             field.insert(0, str(self.extra_rates.get(key, "")))
             fields[key] = field
 
@@ -227,7 +228,7 @@ class Workbench:
             popup.destroy()
 
         ttk.Button(popup, text="Apply", command=lambda: self.run(apply)).grid(
-            row=len(fields)+1, columnspan=2, pady=8)
+            row=13, columnspan=4, pady=8)
         popup.grab_set()
 
     def expense(self):

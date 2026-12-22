@@ -123,3 +123,14 @@ wybór dodatkowego omenu mimo tej samej szansy ukończenia planu.
 Ranking porównuje 12 cyfr znaczących i przy równych wynikach celów
 preferuje mniej omenów. Sprawdzono na examples/bow-omens.json.
 Na razie każdy wariant obejmuje maksymalnie jeden omen kierunkowy.
+
+2026-12-22 | ENV-015 | ROZWIĄZANE | Nieaktywny ekran testowy
+Test okna nie połączył się z DISPLAY=:92 po wznowieniu środowiska.
+Uruchomiono tymczasowy ekran przez xvfb-run -a. Wszystkie 102 testy
+przeszły. Osobno sprawdzono podgląd ratowania łuku i okno cen.
+
+2026-12-22 | PLAN-016 | OTWARTE | Zakres ratowania łuków
+Doradca oblicza jeden krok ratunkowy dla zablokowanego rzadkiego łuku.
+Odblokowanie oznacza zgodność miejsc i rodzin, bez gwarancji kolejnych
+losowań w wybranym budżecie. Kolejne kroki wymagają aktualnego opisu.
+Dalej — porównać koszt powtarzanych prób z kosztem nowej bazy.

@@ -23,11 +23,15 @@ SPECIAL = {"alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
 TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL}
 
 
+class UnavailableRoll(ValueError):
+    """No eligible outcome or insufficient weights for this operation."""
+
+
 def _weighted(rows):
     if not rows:
-        raise ValueError("No eligible tiers")
+        raise UnavailableRoll("No eligible tiers")
     if any(r["weight"] is None for r in rows):
-        raise ValueError("Unknown weights in the eligible pool")
+        raise UnavailableRoll("Unknown weights in the eligible pool")
     total = sum(r["weight"] for r in rows)
     return [dict(mod_id=r["mod_id"], tier=r["tier"], affix=r["affix"],
                  probability=r["weight"] / total) for r in rows]
@@ -107,7 +111,7 @@ def preview(db, snapshot, text, action, side=None):
                     ranges=[dict(m, ranges=ranges[m["mod_id"], m["tier"]]) for m in movable])
     choices = [m for m in movable if not side or m["affix"] == side]
     if not choices:
-        raise ValueError("No eligible modifier")
+        raise UnavailableRoll("No eligible modifier")
     families = {r["mod_id"]: r["families"] for r in catalog}
     for selected in choices:
         branch = dict(selected=selected, probability=1 / len(choices))

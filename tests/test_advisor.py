@@ -83,6 +83,21 @@ class BowTests(unittest.TestCase):
                                               str(path), "history", str(session)])
             self.assertEqual(json.loads(output)["events"][-1]["action"], "exalt+dextral_exaltation")
 
+    def test_blocked_recovery_and_delayed_confirmation(self):
+        session, report = start(self.db, self.snapshot, bow("Rare", "Damage 2\nSpeed"),
+                                dict(self.config, omens=["sinistral_annulment"]))
+        options = {o["action"]: o for o in report["recovery"]}
+        self.assertEqual(options["annul"]["open"], 0.5)
+        self.assertEqual(options["annul"]["risk"], 0.5)
+        self.assertEqual(options["annul+sinistral_annulment"]["open"], 1)
+        self.assertAlmostEqual(options["chaos"]["complete"], 1/6)
+        observe(self.db, session, bow("Rare", "Speed"))
+        with self.assertRaises(ValueError):
+            confirm_last(self.db, session, "annul+dextral_annulment")
+        balance = confirm_last(self.db, session, "annul+sinistral_annulment")
+        self.assertEqual(balance["confirmed"], {"annul": 1, "sinistral_annulment": 1})
+        self.assertIsNone(balance["remaining"])
+
     def test_exact_two_goals(self):
         report = self.plan(bow())
         routes = {tuple(s["plan"]): s for s in report["strategies"]}

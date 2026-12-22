@@ -9,6 +9,7 @@ from .bow_profile import PROFILE
 from .bows import DISPUTED
 from .currency import FLOORS, ROLLS, TRACKABLE
 from .omens import COMBINATIONS, OMENS, expand_prices, label as action_label, variants
+from .recovery import _fits, recovery_options
 from .costs import _amount, _budget_probability
 
 SUPPORTED_CLASSES = {"Bows"}
@@ -54,16 +55,6 @@ def _goals(rows, goals):
     if not any(g["priority"] == "required" for g in resolved):
         raise ValueError("Choose at least one required goal")
     return resolved
-
-
-def _fits(options, free, blocked):
-    if not options:
-        return True
-    for side, families in options[0]:
-        if free[side] and families.isdisjoint(blocked):
-            if _fits(options[1:], {**free, side: free[side] - 1}, blocked | families):
-                return True
-    return False
 
 
 def _paths(rarity, free):
@@ -234,12 +225,16 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
                 pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
         choices[bit].add((side, families))
     for code, (orb, omen) in COMBINATIONS.items():
-        if omen in omens:
+        if omen in omens and orb in ROLLS:
             side = int(OMENS[omen][1] == "suffix")
             pools[code] = {k: w for k, w in pools[orb].items() if k[0] == side}
     needed = [choices[1 << i] for i, g in enumerate(goals)
               if not g["met"] and g["priority"] == "required"]
     if not _fits(needed, dict(enumerate(limits["rare"])), frozenset()):
+        if item["rarity"] == "rare" and minimum is not None and minimum <= item["item_level"]:
+            result["recovery"] = recovery_options(
+                db, snapshot, text, item, catalog, flag, required, present, grade, omens,
+                prices, None if funds is None else funds - base)
         return dict(result, status="blocked")
     for plan in _paths(item["rarity"], {r: sum(v) for r, v in limits.items()}):
         if len(plan) < len(needed):
@@ -307,7 +302,19 @@ def summary(report):
         lines.append(f"{mark}   {g['label']}   {tier}   {g['priority']}   iLvl ≥ {g['minimum_ilvl']}")
     if report["status"] != "ready":
         lines.append("Required goals met. Stop." if report["status"] == "complete" else
-                     "Stop. No add-only route. Check item level, occupied slots and families.")
+                     "No add-only route. Check item level, occupied slots and families.")
+        if report.get("recovery"):
+            lines.append("One-step recovery. Open means compatible slots and families for future additions.")
+            lines.append("Removal risk concerns a met required goal, even if rerolled.")
+            for option in report["recovery"]:
+                cost = option["cost"]
+                price = "unknown cost" if cost is None else f"{cost:g} Ex"
+                if option["affordable"] is False:
+                    price += " (over budget)"
+                lines.append(f"{action_label(option['action'])}   {price}")
+                lines.append(f"Finish {option['complete']:.5%}   Open {option['open']:.4%}   "
+                             f"Still blocked {option['blocked']:.4%}   Removal risk {option['risk']:.4%}")
+            lines.append("Recheck the bow after one operation. No automatic restart assumed.")
         return "\n".join(lines)
     best = report["strategies"][0]
     if "affordable" in report:

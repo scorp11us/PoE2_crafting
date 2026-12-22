@@ -1,0 +1,13 @@
+Item Class: Bows
+Rarity: Rare
+Storm Song
+Dualstring Bow
+--------
+Item Level: 82
+--------
+{ Prefix Modifier (Tier: 1) }
+175% increased Physical Damage
+{ Suffix Modifier (Tier: 1) }
+18% increased Attack Speed
+{ Suffix Modifier (Tier: 2) }
++3 to Level of all Projectile Skills

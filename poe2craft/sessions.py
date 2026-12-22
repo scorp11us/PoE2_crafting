@@ -6,9 +6,10 @@ from fractions import Fraction
 
 from .omens import COMBINATIONS, OMENS, expand_prices
 from .advisor import advise
+from .recovery import recovery_rank
 from .costs import _amount
 from .analysis import analyze_item
-from .currency import FLOORS, PARENT, CHAOS, TRACKABLE, preview, catalog
+from .currency import PARENT, CHAOS, TRACKABLE, preview, catalog
 
 
 def history(db, session):
@@ -34,16 +35,7 @@ def _mods(item):
     return result
 
 
-def observe(db, session, text, confirm=None):
-    row = db.execute("SELECT * FROM craft_sessions WHERE id=?", (session,)).fetchone()
-    if not row:
-        raise ValueError("Unknown session")
-    snapshot = row["snapshot"]
-    previous = history(db, session)[-1]
-    old = analyze_item(db, snapshot, previous["item_text"])
-    config = json.loads(row["config"])
-    report = _current(db, snapshot, text, config)
-    new = report["item"]
+def _transition(db, snapshot, previous_text, old, new, confirm):
     if any(old[k] != new[k] for k in ("base_id", "item_level")):
         raise ValueError("Different base or item level. Start a new session.")
     before, after = _mods(old), _mods(new)
@@ -60,7 +52,7 @@ def observe(db, session, text, confirm=None):
         confirm, omen = COMBINATIONS.get(confirm, (confirm, None))
         if confirm not in TRACKABLE:
             raise ValueError("Unknown currency")
-        view = preview(db, snapshot, previous["item_text"], confirm, OMENS[omen][1] if omen else None)
+        view = preview(db, snapshot, previous_text, confirm, OMENS[omen][1] if omen else None)
         same = old["rarity"] == new["rarity"]
         def matches(row, value):
             return (row["mod_id"], row["tier"]) == value[:2]
@@ -75,7 +67,7 @@ def observe(db, session, text, confirm=None):
                      and not any(m[-1] for m in removed + added))
         elif unchanged and same and len(removed) == 1 and not removed[0][-1]:
             if confirm == "annul":
-                valid = not added
+                valid = not added and any(matches(b["selected"], removed[0]) for b in view["branches"])
             elif confirm in CHAOS and len(added) == 1 and not added[0][-1]:
                 valid = any(matches(b["selected"], removed[0]) and
                             any(matches(r, added[0]) for r in b["replacement"])
@@ -87,6 +79,20 @@ def observe(db, session, text, confirm=None):
         action = confirmed_code
     status = "confirmed" if confirm else "inferred" if action else "unknown"
     delta = dict(added=added, removed=removed, effects_changed=not unchanged)
+    return action, status, delta
+
+
+def observe(db, session, text, confirm=None):
+    row = db.execute("SELECT * FROM craft_sessions WHERE id=?", (session,)).fetchone()
+    if not row:
+        raise ValueError("Unknown session")
+    snapshot = row["snapshot"]
+    previous = history(db, session)[-1]
+    old = analyze_item(db, snapshot, previous["item_text"])
+    config = json.loads(row["config"])
+    report = _current(db, snapshot, text, config)
+    new = report["item"]
+    action, status, delta = _transition(db, snapshot, previous["item_text"], old, new, confirm)
     with db:
         db.execute("INSERT INTO craft_events(session,step,item_text,action,status,delta) "
                    "VALUES (?,?,?,?,?,?)", (session, previous["step"] + 1, text,
@@ -108,6 +114,13 @@ def _balance(db, session, report, config):
     report["ledger"] = ledger(db, session)
     remaining = report["ledger"]["remaining"]
     rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
+    for option in report.get("recovery", []):
+        price = rates.get(option["action"])
+        option["cost"] = float(price) if price is not None else None
+        option["affordable"] = (price <= Fraction(str(remaining))
+                                if remaining is not None and price is not None else None)
+    if report.get("recovery"):
+        report["recovery"].sort(key=recovery_rank)
     if remaining is not None and report["strategies"]:
         affordable = [s for s in report["strategies"]
                       if all(a in rates for a in s["plan"])
@@ -163,25 +176,25 @@ def ledger(db, session):
 
 
 def confirm_last(db, session, action):
-    orb, omen = COMBINATIONS.get(action, (action, None))
-    if omen or FLOORS.get(orb):
-        row = db.execute("SELECT snapshot FROM craft_sessions WHERE id=?", (session,)).fetchone()
-        events = history(db, session)
-        if not row or len(events) < 2 or not events[-1]["delta"].get("added"):
-            raise ValueError("No inferred addition")
-        added = events[-1]["delta"]["added"][0]
-        outcomes = preview(db, row[0], events[-2]["item_text"], orb,
-                           OMENS[omen][1] if omen else None)["outcomes"]
-        if not any((o["mod_id"], o["tier"]) == tuple(added[:2]) for o in outcomes):
-            raise ValueError("Tier excluded by currency")
+    row = db.execute("SELECT snapshot FROM craft_sessions WHERE id=?", (session,)).fetchone()
+    events = history(db, session)
+    if not row or len(events) < 2 or events[-1]["status"] not in ("inferred", "unknown"):
+        raise ValueError("No unconfirmed change")
+    snapshot = row["snapshot"]
+    previous, current = events[-2:]
+    old = analyze_item(db, snapshot, previous["item_text"])
+    new = analyze_item(db, snapshot, current["item_text"])
+    if action not in TRACKABLE and action not in COMBINATIONS:
+        raise ValueError("Select the currency used for this change")
+    _transition(db, snapshot, previous["item_text"], old, new, action)
     with db:
         cursor = db.execute("""
             UPDATE craft_events SET status='confirmed', action=?
-            WHERE session=? AND step=(SELECT max(step) FROM craft_events WHERE session=?)
-              AND status='inferred' AND action=?
-        """, (action, session, session, PARENT.get(orb, orb)))
+            WHERE session=? AND step=? AND step=(SELECT max(step) FROM craft_events WHERE session=?)
+              AND status IN ('inferred','unknown')
+        """, (action, session, current["step"], session))
         if not cursor.rowcount:
-            raise ValueError("Select the inferred currency for the latest step")
+            raise ValueError("Session changed. Review the latest step.")
     return ledger(db, session)
 
 
