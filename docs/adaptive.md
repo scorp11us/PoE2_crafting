@@ -49,7 +49,7 @@ Copy the bow again after one action. Use **Record result** or **Confirm last** t
 
 ## Model and boundaries
 
-- The solver uses dynamic programming. Additions consume slots. Up to two Annulment or Chaos operations can interrupt additions on the original Rare bow. Each confirmed use reduces the remaining repair count. Starting over consumes the single replacement allowance and ends repair eligibility. It considers eligible Transmutation, Augmentation, Regal, Exalted, enabled [essence upgrades](restart.md#optional-magic-to-rare-upgrades) and directional omens. In Compare mode the adaptive planner may mix orb grades. The fixed comparison uses one grade per route, so the difference in that mode may also reflect mixed grades.
+- The solver uses dynamic programming. Additions consume slots. Up to two repairs using Annulment, Chaos, Perfect Essences or Alloys can interrupt additions on the original Rare bow. Each confirmed use reduces the remaining repair count. Starting over consumes the single replacement allowance and ends repair eligibility. It considers eligible Transmutation, Augmentation, Regal, Exalted, enabled [essence upgrades](restart.md#optional-magic-to-rare-upgrades) and directional omens. In Compare mode the adaptive planner may mix orb grades. The fixed comparison uses one grade per route, so the difference in that mode may also reflect mixed grades.
 - Each state tracks rarity, occupied slots, blocked families, satisfied goals, remaining directional omen allowance and available funds. The solver takes the weighted mean of the best continuation probabilities over eligible outcomes. All outcomes contribute to the denominator, including failed attempts. It compares probabilities to 12 significant digits. Ties favor more preferred and then optional goals on successful paths, lower known mean spend, fewer mean rolls and finally an unassisted action.
 - With a budget, every contemplated action needs a known rate and must fit the remaining funds on that branch. Rates are converted to common integer units for budget checks. Prior spending and the base cost reduce funds only once. Without a budget, unpriced additions are allowed. Repairs still require a rate and a replacement requires an explicit price. Unknown prices suppress the corresponding expected spend. The displayed averages include early stops and the probability-weighted future cost of a replacement. They exclude past spend and independent retries. Buying the replacement does not count as a roll.
 - The adaptive allowance defaults to one directional omen. With `omen_limit` set to 2, the solver can use two on separate rolls. Confirmed orb and omen combinations already recorded in the session reduce the allowance for subsequent adaptive additions. Manual expenses reduce funds only. No inventory is read. The separate fixed mode retains its per-plan limits.
@@ -62,3 +62,30 @@ Copy the bow again after one action. Use **Record result** or **Confirm last** t
 ## CPU use during a session
 
 The desktop process reuses up to 20,000 decisions for bows with at most three explicit modifiers from the most recent model. It still enumerates every first action and reports the actual tiers on the current bow. The cache distinguishes prices, goal flags, pools, fractures, slot limits, available moves, funds and remaining allowances. It holds no copied text. A new CLI process starts cold. A new model or an uncached branch still requires computation.
+
+## Perfect Essences and Alloys
+
+Use bow profile 1.0 with extras.json. Enable **Adaptive plan**. Choose a guaranteed effect by currency name in the goal selector. Enter its price under **Other rates → Rare replacements**. Prices enable these actions, including when planning without a budget. A single guaranteed tier uses T1 in the model. Numeric values within its range are not guaranteed. The separate fixed comparison covers ordinary additions.
+
+```powershell
+python -m poe2craft advise examples/bow.txt examples/bow-perfect.json --summary
+python -m poe2craft currency examples/bow.txt --action perfect_flames+sinistral_crystallisation
+```
+
+The example targets extra fire damage while retaining T1 attack speed. The Rare bow has one prefix and one suffix. With uniform removal, the essence alone keeps attack speed half the time. Sinistral Crystallisation removes only the prefix, so the modeled success chance becomes 100% within the example budget. Dextral Crystallisation would remove the suffix instead. Confirm the combination after copying the result to count both items and rerun the plan.
+
+| Goal and rate ID | Minimum iLvl used | Guaranteed effect |
+|---|---:|---|
+| perfect_abrasion, perfect_electricity, perfect_flames, perfect_ice | 72 | Gain 15–20% of damage as extra physical, lightning, fire or cold respectively |
+| perfect_battle | 72 | +2 to level of all attack skills |
+| perfect_haste | 72 | 20–25% chance to gain Onslaught on killing hits with this weapon |
+| protective_alloy | 25 | +51–74 maximum Runic Ward |
+| prismatic_alloy | 45 | 20–30% increased ailment magnitude |
+| celestial_alloy | 65 | +327–427 accuracy and 5–8% increased attack speed |
+| sovereign_alloy | 65 | 20–30% increased effect of socketed augments |
+| runebinders_alloy | 65 | 40–50% increased effect of mark skills |
+| transcendent_alloy | 65 | 15–20% increased physical damage and +7–10 to all attributes |
+
+These effects never appear in the ordinary random pool. Use advanced copy for multi-line effects. The planner excludes occupied families before the roll, including the shared family of the four extra damage effects. It assumes uniform removal among unfractured modifiers that satisfy the omen and leave space for the new modifier. For example, a full prefix side requires removing a prefix to add another. These eligibility assumptions, item-level gates and frequencies still need in-game checks. Each operation uses one of two repairs on the original bow.
+
+[Path of Building 4ca8cb2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/4ca8cb2/src/Data/Essence.lua) supplies the six Bow mappings. [RePoE 6e752dd](https://github.com/repoe-fork/poe2/blob/6e752dd/data/mods.json) supplies tiers and families. PoE-Craft extras.json links effects to bows and supplies the English templates. Its merged ranges include other weapon types. The model uses bow-specific values.

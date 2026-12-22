@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from fractions import Fraction
 from functools import lru_cache
 
+from .guaranteed import REPLACEMENTS, replacement_rows
 from .adaptive import recommend, summary_lines
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
@@ -42,7 +43,7 @@ def _goals(rows, goals):
                 raise ValueError("Provide a modifier ID or group")
             matches = {r["mod_id"] for r in rows if r["mod_id"] == key}
             if not matches:
-                matches = {r["mod_id"] for r in rows if r["group_id"] == key}
+                matches = {r["mod_id"] for r in rows if r["group_id"] == key and r["mod_id"] not in REPLACEMENTS}
             if len(matches) != 1:
                 raise ValueError(f"Unknown or ambiguous modifier on this base: {key}")
             ids.update(matches)
@@ -277,11 +278,15 @@ def update_adaptive(db, report, config, prices, remaining):
     pools, limits, _, _ = _draw_pools(db, snapshot, blank, rows, flag, omens, config.get("essences") or [], [])
     counts = report.get("ledger", {}).get("confirmed", {})
     left = max(0, config.get("omen_limit", 1) - sum(n for code, n in counts.items() if code in OMENS))
-    used = sum(n for code, n in counts.items() if code == "annul" or code in CHAOS)
+    used = sum(n for code, n in counts.items() if code == "annul" or code in CHAOS or code in REPLACEMENTS)
     repairs = max(0, 2 - used)
     fresh = config.get("fresh_base_cost")
     if counts.get("restart"):
         fresh, repairs = None, 0
+    active = {e["matches"][0]["mod_id"] for e in item["explicit"]}
+    if REPLACEMENTS.keys() & (prices.keys() | active):
+        rows.extend(r for r in replacement_rows(db, snapshot, item["item_level"])
+                    if r["mod_id"] in prices or r["mod_id"] in active)
     report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
                                    prices, remaining, left, omens=omens, repairs=repairs,
                                    fresh=None if fresh is None else _amount(fresh))
@@ -324,6 +329,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     base = _amount(base_cost)
     funds = None if budget is None else _amount(budget)
     catalog = normal_pool(db, snapshot, item["base_id"], 2**63 - 1)
+    catalog.extend(replacement_rows(db, snapshot, 72))
     raw_goals = goals
     goals = _goals(catalog, goals)
     required = sum(1 << i for i, g in enumerate(goals) if g["priority"] == "required")
@@ -356,6 +362,9 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         result["warnings"].append(f"Comparing up to {limit} per plan. Recheck after each roll.")
     if essences:
         result["warnings"].append("Essence guarantees refer to the modeled tier only. Check in-game eligibility.")
+    if any(key in REPLACEMENTS for g in goals for key in g["ids"]):
+        result["warnings"].append("Perfect Essence and Alloy targets need Adaptive plan, a rate and an eligible Rare bow. "
+                                  "The fixed plan covers ordinary additions only.")
     if item["base"] in DISPUTED:
         result["warnings"].append("Conflicting base stats across exports. Check the displayed weapon.")
     if any(r["group_id"] == "CriticalStrikeChanceIncrease" and flag(r) for r in catalog):

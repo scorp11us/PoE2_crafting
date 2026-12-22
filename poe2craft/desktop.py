@@ -8,6 +8,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from .advisor import advise, summary
 from .bows import bow_list, SHORT
+from .guaranteed import REPLACEMENTS, replacement_rows
 from .essences import ESSENCES, REFERENCE
 from .bow_profile import PROFILE
 from .omens import ADVISOR_OMENS, OMENS, COMBINATIONS
@@ -113,6 +114,7 @@ class Workbench:
         self.text.pack(fill="x", pady=5)
         bar = row("02    Modifier     /     worst tier")
         rows = normal_pool(db, self.snapshot, self.bows[0]["base_id"], 2**63 - 1)
+        rows.extend(replacement_rows(db, self.snapshot, 72))
         self.mods = {r["mod_id"]: r["name"] for r in rows}
         self.mod = combo(bar, list(self.mods.values()), 38)
         self.tier = combo(bar, ["Any"] + [str(t) for t in sorted({r["tier"] for r in rows})], 5)
@@ -243,8 +245,9 @@ class Workbench:
         tabs.grid(row=1, column=0, padx=8)
         names = {key: key.replace("_", " ").title() for key in OMENS}
         orbs = {k: v for k, v in TRACKABLE.items()
-                if k not in ESSENCES and k not in ("transmute", "augment", "regal", "exalt")}
+                if k not in ESSENCES and k not in REPLACEMENTS and k not in ("transmute", "augment", "regal", "exalt")}
         for label, entries in (("Orbs", orbs), ("Omens", names),
+                               ("Rare replacements", {k: v.name for k, v in REPLACEMENTS.items()}),
                                ("Essences", {k: v.name for k, v in ESSENCES.items()})):
             page = ttk.Frame(tabs, padding=8)
             tabs.add(page, text=label)

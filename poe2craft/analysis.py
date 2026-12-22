@@ -6,6 +6,7 @@ from functools import lru_cache
 import re
 import sqlite3
 
+from .guaranteed import replacement_rows
 from .bows import SHORT, ROOT
 from .catalog import find_base, normal_pool
 from .items import Item, ModifierText, parse_item
@@ -195,7 +196,8 @@ def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict
     item = parse_item(text)
     base = _resolve_base(db, snapshot, item)
     pool = normal_pool(db, snapshot, base["base_id"], item.item_level)
-    explicit, issues = _resolve_modifiers(item, pool)
+    special = replacement_rows(db, snapshot, item.item_level) if base["class_id"] == "Bows" and item.rarity == "rare" else []
+    explicit, issues = _resolve_modifiers(item, pool + special)
     changes = _adjustments(item, base, issues)
     if item.rarity == "unique" or base["class_id"] == "Charms":
         issues.append("Standard equipment limits are unsupported for this item")
@@ -206,7 +208,7 @@ def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict
 
     headers = Counter(mod.kind for mod in item.modifiers if mod.kind in _SIDES)
     counts, blocked = Counter(), set()
-    families_by_id = {r["mod_id"]: r["families"] for r in pool}
+    families_by_id = {r["mod_id"]: r["families"] for r in pool + special}
     for entry in explicit:
         if len(entry["matches"]) != 1:
             continue

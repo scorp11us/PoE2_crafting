@@ -233,3 +233,14 @@ Szczegóły w docs/bow-audit.md.
 2026-12-22 | UI-026 | ROZWIĄZANE | Szerokość okna cen
 Po dodaniu omenów okno wymagało 934 px. Osobne zakładki dla orbów
 i omenów przywróciły szerokość mieszczącą się w limicie testu 890 px.
+
+2026-12-22 | DATA-027 | ROZWIĄZANE | Zakresy Perfect Essences dla łuków
+Eksport zbiorczy podawał 15–33% dodatkowych obrażeń i +2–3 do poziomu
+umiejętności. Dla Bow w Path of Building 4ca8cb2 i RePoE 6e752dd
+otrzymaliśmy 15–20% oraz +2. Dodano testy zgodności z obiema bazami.
+
+2026-12-22 | DATA-028 | OTWARTE | Usuwanie moda przez esencje i stopy
+Model 12 operacji odrzuca zajętą rodzinę przed losowaniem. Przy pełnej
+stronie usuwa z niej losowo dostępny mod, uwzględniając pęknięcia i omen.
+Wymaga weryfikacji w grze, podobnie jak progi iLvl i rozkład losowania.
+Nadal brakuje pełnych mechanik m.in. Desecration, jakości i gniazd.

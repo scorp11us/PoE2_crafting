@@ -1,8 +1,11 @@
 """Omen combinations for previews and the directional subset used in plans."""
 
+from .guaranteed import REPLACEMENTS
 from .currency import PARENT, CHAOS, TRACKABLE
 
 OMENS = {
+    "sinistral_crystallisation": ("crystallisation", "prefix"),
+    "dextral_crystallisation": ("crystallisation", "suffix"),
     "homogenising_exaltation": ("exalt", None),
     "homogenising_coronation": ("regal", None),
     "whittling": ("chaos", None),
@@ -21,6 +24,7 @@ OMENS = {
 }
 ADVISOR_OMENS = {key for key, (orb, side) in OMENS.items() if side and orb != "alchemy"}
 FAMILIES = PARENT | dict.fromkeys(CHAOS, "chaos") | {"annul": "annul", "alchemy": "alchemy"}
+FAMILIES.update(dict.fromkeys(REPLACEMENTS, "crystallisation"))
 COMBINATIONS = {orb + "+" + omen: (orb, omen)
                 for orb, parent in FAMILIES.items()
                 for omen, (required, _) in OMENS.items() if required == parent}

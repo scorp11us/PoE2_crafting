@@ -29,7 +29,9 @@ After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or c
 
 The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It compares continuing with additions, repairing a Rare bow and buying one replacement. Enter Annulment or Chaos prices to enable repairs and **Fresh** to enable replacement. See the [worked example](docs/adaptive.md#continue-repair-or-start-over). For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
 
-The [currency index](docs/bow-audit.md#currency-and-materials) covers 334 names. Eight omens participate in automatic planning and seven more support experimental previews and session confirmation.
+The [currency index](docs/bow-audit.md#currency-and-materials) covers 343 names. Ten omens participate in automatic planning and seven more support experimental previews and session confirmation.
+
+Use [Rare replacements](docs/adaptive.md#perfect-essences-and-alloys) to plan six Perfect Essences and six Alloys with optional Crystallisation omens. This requires bow profile 1.0 and extras.json.
 
 If a Chaos Orb leaves exactly the same bow text, select the orb and any omen and click **Same Chaos roll** once. The clipboard monitor ignores duplicate copies.
 
@@ -45,6 +47,7 @@ python -m poe2craft advise examples/bow-blocked.txt examples/bow-rescue.json --s
 python -m poe2craft advise examples/bow-magic.txt examples/bow-essences.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-two-omens.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-adaptive.json --summary
+python -m poe2craft advise examples/bow.txt examples/bow-perfect.json --summary
 ```
 
 See [bow repair and essence upgrades](docs/restart.md) for two-step completion chances within budget, the optional fresh-base comparison and experimental Magic to Rare upgrades. The last two examples require profile 1.0 and extras.json. This profile supports 21 bow essences. The reference profile supports four. Set `omen_limit` to 2 to compare up to two directional omens on separate rolls. The [example with two omens](docs/bow-advisor.md#two-omens-on-separate-rolls) explains conditional step probabilities.

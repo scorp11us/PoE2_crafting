@@ -5,6 +5,7 @@ import json
 
 from .omens import COMBINATIONS, expand_prices
 from .advisor import advise, update_adaptive
+from .guaranteed import REPLACEMENTS
 from .essences import ESSENCES
 from .recovery import recovery_rank
 from .restart import budget_pick
@@ -45,7 +46,7 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
     if unchanged and not added and not removed and old["rarity"] == new["rarity"]:
         raise ValueError("No change in recognized modifiers")
     action = None
-    if unchanged and len(added) == 1 and not removed and not added[0][-1]:
+    if unchanged and len(added) == 1 and not removed and not added[0][-1] and added[0][0] not in REPLACEMENTS:
         action = next((op["action"] for op in old["operation_preview"]
                        if op["result_rarity"] == new["rarity"]), None)
     if confirm == "restart":
@@ -91,7 +92,10 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
             valid = ({m[:2] for m in before} == {m[:2] for m in after}
                      and not any(m[-1] for m in removed + added))
         elif unchanged and same and len(removed) == 1 and not removed[0][-1]:
-            if confirm == "annul":
+            if confirm in REPLACEMENTS:
+                valid = (len(added) == 1 and not added[0][-1] and matches(view["outcomes"][0], added[0])
+                         and any(matches(b["selected"], removed[0]) for b in view["branches"]))
+            elif confirm == "annul":
                 valid = not added and any(matches(b["selected"], removed[0]) for b in view["branches"])
             elif confirm in CHAOS and len(added) == 1 and not added[0][-1]:
                 valid = any(matches(b["selected"], removed[0]) and

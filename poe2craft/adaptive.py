@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 from .analysis import slots
 from .currency import CHAOS, FLOORS, PARENT, ROLLS
+from .guaranteed import REPLACEMENTS
 from .essences import ESSENCES
 from .omens import COMBINATIONS, OMENS, label, variants
 
@@ -91,6 +92,14 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     # Each bit represents a removable modifier, not just a blocked family.
     # A roll that misses the target tier has a different bit from a hit.
     keys = {key: 1 << i for i, key in enumerate(pools["exalt"])}
+    special = {}
+    for row in rows:
+        code = row["mod_id"]
+        if code in REPLACEMENTS:
+            key = int(row["affix"] == "suffix"), frozenset(row["families"]), flag(row)
+            keys.setdefault(key, 1 << len(keys))
+            if code in costs:
+                special[code] = key
     side_masks = [0, 0]
     conflicts = {}
     goal_bits = {}
@@ -154,6 +163,16 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
             omen = code.partition("+")[2]
             side_mask = side_masks[int(OMENS[omen][1] == "suffix")] if omen else sum(side_masks)
             removal[code] = side_mask, None if orb == "annul" else orb.replace("chaos", "exalt")
+    for orb, (side, _, goal) in special.items():
+        bit = keys[special[orb]]
+        draws[orb] = [(side, bit, conflicts[bit], 1)]
+        if goal & required:
+            targets.add((side, conflicts[bit], goal))
+        for (code,) in variants([orb], omens):
+            if code in costs:
+                omen = code.partition("+")[2]
+                select = side_masks[int(OMENS[omen][1] == "suffix")] if omen else sum(side_masks)
+                removal[code] = select, orb
     if not removal:
         repairs = 0
 
@@ -164,7 +183,8 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     for key, bit in keys.items():
         side, _, goal = key
         if not goal and conflicts[bit] == bit and not (locked & bit):
-            weights = tuple(pools[a].get(key, 0) for a in draws)
+            weights = tuple(int(key == special[a]) if a in special else pools[a].get(key, 0)
+                            for a in draws)
             equivalent[side, weights].append(bit)
     groups = [(sum(bits), [sum(bits[:i]) for i in range(len(bits) + 1)])
               for bits in equivalent.values() if len(bits) > 1]
@@ -254,6 +274,16 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         return _mean((w, follow("rare", retained | bit, left, budget, fixes, False))
                      for bit, w in eligible(pool, "rare", retained, False))
 
+    def removable(mods, select, pool):
+        eligible_mask = mods & select & ~locked
+        if pool in special:
+            side, bit, excluded, _ = draws[pool][0]
+            if excluded & mods:
+                return 0
+            if (mods & side_masks[side]).bit_count() >= limits["rare"][side]:
+                eligible_mask &= side_masks[side]
+        return eligible_mask
+
     def candidates(rarity, mods, left, budget, fixes, replaced):
         def afford(code):
             return (left or code not in COMBINATIONS) and (budget is None or costs[code] <= budget)
@@ -293,7 +323,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
             balance, allowance = rest(code), left - (code in COMBINATIONS)
             result = _mean((1, replacement(pool, mods ^ bit, allowance, balance, fixes-1) if pool else
                             follow("rare", mods ^ bit, allowance, balance, fixes-1, False))
-                           for bit in _bits(mods & select & ~locked))
+                           for bit in _bits(removable(mods, select, pool)))
             if result is not None:
                 yield code, result
 
@@ -359,7 +389,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     else:
         if code in removal:
             select, pool = removal[code]
-            selected = list(_bits(initial & select & ~locked))
+            selected = list(_bits(removable(initial, select, pool)))
             removal_risk = sum(bool(goal_bits[bit] & required) for bit in selected) / len(selected)
             target = "rare"
         else:
@@ -370,7 +400,12 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if pool:
             orb = pool.partition("+")[0]
             for row in rows:
-                if orb in ESSENCES:
+                if orb in REPLACEMENTS:
+                    if row["mod_id"] != orb:
+                        continue
+                elif row["mod_id"] in REPLACEMENTS:
+                    continue
+                elif orb in ESSENCES:
                     spec = ESSENCES[orb]
                     if row["group_id"] != spec.group or row["min_item_level"] != spec.mod_level:
                         continue
@@ -384,7 +419,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
             for bit, weight in outcomes:
                 child = follow(target, retained | bit, allowance, balance, after, False)
                 tiers = [dict(mod_id=r["mod_id"], name=r["name"], tier=r["tier"],
-                              probability=(1 if pool in ESSENCES else r["weight"] / total) / len(selected))
+                              probability=(1 if pool in ESSENCES or pool in REPLACEMENTS else r["weight"] / total) / len(selected))
                          for r in grouped[bit]]
                 branches.append(describe(tiers, weight / total / len(selected), child,
                                          original.get(removed), goal_bits.get(bit, 0) & ~state(retained)[0]))

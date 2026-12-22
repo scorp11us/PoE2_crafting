@@ -1,0 +1,7 @@
+{
+  "goals": [{"mod": "perfect_flames"}, {"mod": "IncreasedAttackSpeed", "tier": 1}],
+  "adaptive": true,
+  "omens": ["sinistral_crystallisation"],
+  "rates": {"perfect_flames": 1, "sinistral_crystallisation": "0.5"},
+  "budget": "1.5"
+}

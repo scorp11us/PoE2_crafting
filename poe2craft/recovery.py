@@ -1,5 +1,6 @@
 """Single removal or replacement on blocked rare bows."""
 
+from .guaranteed import REPLACEMENTS
 from .currency import CHAOS, UnavailableRoll, preview
 from .omens import OMENS, variants
 
@@ -20,6 +21,8 @@ def recovery_options(db, snapshot, text, item, catalog, flag, required, present,
     rows = {(r["mod_id"], r["tier"]): r for r in catalog if r["min_item_level"] <= item["item_level"]}
     targets = {}
     for r in rows.values():
+        if r["mod_id"] in REPLACEMENTS:
+            continue
         bit = flag(r) & required
         if bit:
             targets.setdefault(bit, set()).add((r["affix"], frozenset(r["families"])))

@@ -4,6 +4,7 @@ from collections import defaultdict
 from itertools import combinations
 
 from .analysis import ACTIONS, eligible_tiers, prepare_item, slots
+from .guaranteed import REPLACEMENTS, replacement_rows
 from .catalog import normal_pool
 from .essences import ESSENCES, essence_row
 
@@ -23,6 +24,7 @@ SPECIAL = {"alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
            "fracture": "Fracturing Orb", "divine": "Divine Orb",
            **{k: k.replace("_", " ").title() + " Orb" for k in CHAOS}}
 TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL,
+             **{k: v.name for k, v in REPLACEMENTS.items()},
              **{k: v.name for k, v in ESSENCES.items()}}
 
 
@@ -87,7 +89,7 @@ def preview(db, snapshot, text, action, side=None):
         raise ValueError("Unsupported currency")
     if side is not None and (side not in ("prefix", "suffix") or
                              PARENT.get(action) not in ("exalt", "regal")
-                             and action not in CHAOS and action not in ("annul", "alchemy")):
+                             and action not in CHAOS and action not in REPLACEMENTS and action not in ("annul", "alchemy")):
         raise ValueError("Side requires a supported directional omen")
     result = dict(currency=label(code), side=side, verification="unverified",
                   outcomes=[], branches=[])
@@ -119,6 +121,8 @@ def preview(db, snapshot, text, action, side=None):
                 WHERE c.snapshot_id=? AND c.class_id='Bows'
             """, (snapshot,)):
                 tags[mod_id].add(tag)
+            for mod in active & REPLACEMENTS.keys():
+                tags[mod].update(REPLACEMENTS[mod].tags)
             shared = set().union(*(tags[m] for m in active))
             matching = [r for r in rows if not shared.isdisjoint(tags[r["mod_id"]])]
             return dict(result, outcomes=_weighted(matching), minimum_mod_level=FLOORS[action],
@@ -146,12 +150,27 @@ def preview(db, snapshot, text, action, side=None):
             result["required_count"] = count
             model += f" Require {count} {side} modifiers."
         return dict(result, outcomes=_inclusion(catalog, capacity, 4), model=model)
+    special = replacement_rows(db, snapshot, item["item_level"])
+    if action in REPLACEMENTS:
+        row = next((r for r in special if r["mod_id"] == action), None)
+        if rarity != "rare" or not row:
+            raise UnavailableRoll(f"Requires a Rare bow, iLvl {REPLACEMENTS[action].level}+, bow profile 1.0 and extras.json")
+        if not set(row["families"]).isdisjoint(item["blocked_families"]):
+            raise UnavailableRoll("The guaranteed modifier family is already present")
+        choices = [m for m in movable if (not side or m["affix"] == side)
+                   and (item["open_slots"][row["affix"]] or m["affix"] == row["affix"])]
+        if not choices:
+            raise UnavailableRoll("No eligible removal leaves room for the guaranteed modifier")
+        target = dict(row, probability=1)
+        return dict(result, outcomes=[target],
+                    branches=[dict(selected=m, probability=1 / len(choices)) for m in choices],
+                    model="Experimental. Uniform eligible removal followed by a guaranteed modifier.")
     if rarity == "normal" or (rarity == "magic" and action not in ("annul", "divine")):
         raise ValueError("Wrong rarity for currency")
     if action == "fracture" and (len(mods) < 4 or len(movable) != len(mods)):
         raise ValueError("Require at least four modifiers and no fracture")
     if action == "divine":
-        ranges = {(r["mod_id"], r["tier"]): r["ranges"] for r in catalog}
+        ranges = {(r["mod_id"], r["tier"]): r["ranges"] for r in catalog + special}
         return dict(result, model="Value ranges only. No distribution assumed.",
                     ranges=[dict(m, ranges=ranges[m["mod_id"], m["tier"]]) for m in movable])
     choices = [m for m in movable if not side or m["affix"] == side]
@@ -164,12 +183,12 @@ def preview(db, snapshot, text, action, side=None):
         return dict(result, pairs=[dict(removed=pair, probability=1 / len(pairs)) for pair in pairs],
                     model="Experimental. Uniform pairs of unfractured modifiers.")
     if omen == "whittling":
-        levels = {(r["mod_id"], r["tier"]): r["min_item_level"] for r in catalog}
+        levels = {(r["mod_id"], r["tier"]): r["min_item_level"] for r in catalog + special}
         def level(mod):
             return levels[mod["mod_id"], mod["tier"]]
         lowest = min(map(level, choices))
         choices = [m for m in choices if level(m) == lowest]
-    families = {r["mod_id"]: r["families"] for r in catalog}
+    families = {r["mod_id"]: r["families"] for r in catalog + special}
     for selected in choices:
         branch = dict(selected=selected, probability=1 / len(choices))
         if action in CHAOS:
@@ -193,14 +212,17 @@ def catalog():
     names = Path(__file__).with_name("currency_names.txt").read_text(encoding="utf-8").splitlines()
     by_name = {v: k for k, v in TRACKABLE.items()}
     materials = Path(__file__).with_name("material_names.txt").read_text(encoding="utf-8").splitlines()
+    extra = Path(__file__).with_name("repoe_names.txt").read_text(encoding="utf-8").splitlines()
     omen_modes = {"Omen of " + key.replace("_", " ").title():
                   "directional advisor and preview" if key in ADVISOR_OMENS else "omen preview"
                   for key in OMENS}
-    for name in sorted(names + materials):
+    for name in sorted(names + materials + extra):
         action = by_name.get(name)
         mode = "manual ledger"
         if action in ROLLS or action in ESSENCES:
             mode = "advisor and preview"
+        elif action in REPLACEMENTS:
+            mode = "adaptive repair and preview"
         elif action in CHAOS or action == "annul":
             mode = "recovery and preview"
         elif name in omen_modes:
@@ -210,7 +232,7 @@ def catalog():
         elif action:
             mode = "preview"
         yield dict(name=name, action=action, mode=mode,
-                   source="PoE-Craft" if name in materials else "EE2",
+                   source="RePoE" if name in extra else "PoE-Craft" if name in materials else "EE2",
                    minimum_mod_level=FLOORS.get(action, CHAOS.get(action)))
 
 
@@ -252,6 +274,7 @@ def effects(db, snapshot, text):
         raise ValueError("Reimport the catalog with extras.json to see bow essences and alloys")
     pool = normal_pool(db, snapshot, item["base_id"], 2**63 - 1)
     actions = {spec.name: code for code, spec in ESSENCES.items()}
+    special = {r["name"]: r for r in replacement_rows(db, snapshot, 72)}
     result = []
     for row in records:
         effect = dict(row, ranges=json.loads(row["ranges"]),
@@ -264,5 +287,9 @@ def effects(db, snapshot, text):
             if tier:
                 effect.update(template=tier["template"], ranges=tier["ranges"], tier=tier["tier"],
                               action=code, minimum_ilvl=max(ESSENCES[code].gate, row["mod_level"]))
+        if row["name"] in special:
+            tier = special[row["name"]]
+            effect.update(ranges=tier["ranges"], tier=1, action=tier["mod_id"], minimum_ilvl=tier["min_item_level"],
+                          group_present=bool(set(tier["families"]) & set(item["blocked_families"])))
         result.append(effect)
     return result

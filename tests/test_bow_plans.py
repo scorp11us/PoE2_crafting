@@ -12,11 +12,14 @@ from poe2craft.catalog import normal_pool
 from poe2craft.currency import effects, preview, preview_summary
 from poe2craft.database import open_catalog
 from poe2craft.essences import ESSENCES, REFERENCE, essence_row
+from poe2craft.guaranteed import ALLOYS, PERFECT, REPLACEMENTS, replacement_rows
 from poe2craft.omens import variants
 from poe2craft.reference import import_reference
 from poe2craft.sessions import start, observe, resume
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+RARE = (EXAMPLES / "bow.txt").read_text()
+REPAIR = json.loads((EXAMPLES / "bow-perfect.json").read_text())
 MAGIC = (EXAMPLES / "bow-magic.txt").read_text()
 PREFIX = MAGIC.replace("Suffix", "Prefix").replace("18% increased Attack Speed",
                                                      "175% increased Physical Damage")
@@ -46,6 +49,90 @@ class BowPlans(unittest.TestCase):
         cls.old = import_reference(cls.db, source)
         cls.new = import_reference(cls.db, source, bow_profile="1.0")
 
+    def test_perfect_session(self):
+        session, report = start(self.db, self.new, RARE, REPAIR)
+        plan = report["adaptive"]
+        self.assertEqual(plan["first"], "perfect_flames+sinistral_crystallisation")
+        self.assertEqual(plan["probability"], 1)
+        self.assertEqual(plan["removal_risk"], 0)
+        self.assertEqual(plan["branches"][0]["outcomes"][0]["mod_id"], "perfect_flames")
+        self.assertEqual(plan["expected_spend"], 1.5)
+        plain = advise(self.db, self.new, RARE, **(REPAIR | {"budget": 1}))["adaptive"]
+        self.assertEqual(plain["first"], "perfect_flames")
+        self.assertEqual(plain["probability"], 0.5)
+        self.assertEqual(plain["removal_risk"], 0.5)
+        item = RARE.replace("175% increased Physical Damage", "Gain 17% of Damage as Extra Fire Damage")
+        with self.assertRaises(ValueError):
+            observe(self.db, session, item, "perfect_flames+dextral_crystallisation")
+        with self.assertRaises(ValueError):
+            observe(self.db, session, item, "chaos")
+        result = observe(self.db, session, item, plan["first"])
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["ledger"]["confirmed"], dict(perfect_flames=1, sinistral_crystallisation=1))
+        self.assertEqual(resume(self.db, session)[2]["ledger"]["remaining"], 0)
+        with self.assertRaisesRegex(ValueError, "family"):
+            preview(self.db, self.new, item, "perfect_ice")
+        with self.assertRaises(ValueError):
+            preview(self.db, self.new, item.replace("17%", "29%"), "exalt")
+
+    def test_guaranteed_replacements(self):
+        self.assertEqual(len(replacement_rows(self.db, self.new, 72)), 12)
+        for action, spec in REPLACEMENTS.items():
+            with self.subTest(action=action):
+                for sid, invalid in ((self.old, RARE), (self.new, MAGIC), (self.new, RARE.replace("82", str(spec.level - 1)))):
+                    with self.assertRaises(ValueError):
+                        preview(self.db, sid, invalid, action)
+                view = preview(self.db, self.new, RARE, action)
+                self.assertEqual([b["probability"] for b in view["branches"]], [0.5, 0.5])
+                row = view["outcomes"][0]
+                line = row["template"].format(*(r[0] for r in row["ranges"]))
+                item = (RARE.split("{ Prefix")[0] + "{ " + spec.side.title() + " Modifier }\n" +
+                        line + "\n{ Suffix Modifier }\n18% increased Attack Speed")
+                plan = advise(self.db, self.new, RARE, goals=[dict(mod=action)], budget=1,
+                              rates={action: 1}, adaptive=True)["adaptive"]
+                self.assertEqual(plan["first"], action)
+                self.assertEqual(plan["probability"], 1)
+                self.assertEqual(len(plan["branches"]), 2)
+                session, _ = start(self.db, self.new, RARE, dict(goals=[dict(mod=action)], rates={action: 1}))
+                self.assertEqual(observe(self.db, session, item, action)["status"], "complete")
+                for orb in ("exalt", "chaos", "divine"):
+                    report = preview(self.db, self.new, item, orb)
+                    for branch in report["branches"]:
+                        self.assertTrue(all(r["mod_id"] not in REPLACEMENTS for r in branch["replacement"]))
+                    self.assertTrue(all(r["mod_id"] not in REPLACEMENTS for r in report["outcomes"]))
+
+    def test_guaranteed_followup_and_resume(self):
+        config = dict(goals=[dict(mod="perfect_flames"), dict(mod="perfect_haste")],
+                      rates=dict(perfect_flames=1, perfect_haste=1, sinistral_crystallisation=1,
+                                 dextral_crystallisation=1), budget=4, adaptive=True, omen_limit=2,
+                      omens=["sinistral_crystallisation", "dextral_crystallisation"])
+        session, report = start(self.db, self.new, RARE, config)
+        self.assertEqual(report["adaptive"]["probability"], 1)
+        item = RARE.replace("175% increased Physical Damage", "Gain 17% of Damage as Extra Fire Damage")
+        result = observe(self.db, session, item, "perfect_flames+sinistral_crystallisation")
+        plan = result["adaptive"]
+        self.assertEqual(plan["repairs_left"], 1)
+        self.assertEqual(plan["omen_limit"], 1)
+        self.assertEqual(plan["first"], "perfect_haste+dextral_crystallisation")
+        self.assertEqual(resume(self.db, session)[2]["adaptive"], plan)
+        final = item.replace("18% increased Attack Speed", "23% chance to gain Onslaught on Killing Hits with this Weapon")
+        done = observe(self.db, session, final, plan["first"])
+        self.assertEqual(done["status"], "complete")
+        self.assertEqual(done["ledger"]["remaining"], 0)
+
+    def test_perfect_restrictions(self):
+        fixed = RARE.replace("175% increased Physical Damage", "175% increased Physical Damage (fractured)")
+        with self.assertRaisesRegex(ValueError, "No eligible"):
+            preview(self.db, self.new, fixed, "perfect_flames+sinistral_crystallisation")
+        full = RARE + "{ Prefix Modifier (Tier: 1) }\nAdds 30 to 50 Physical Damage\n{ Prefix Modifier (Tier: 4) }\n+300 to Accuracy Rating"
+        rolls = preview(self.db, self.new, full, "perfect_flames")["branches"]
+        self.assertEqual(len(rolls), 3)
+        self.assertTrue(all(b["selected"]["affix"] == "prefix" for b in rolls))
+        with self.assertRaises(ValueError):
+            preview(self.db, self.new, full, "perfect_flames+dextral_crystallisation")
+        with self.assertRaisesRegex(ValueError, "family"):
+            preview(self.db, self.new, RARE + "{ Suffix Modifier }\n+4 to Level of all Projectile Skills", "perfect_battle")
+
     def test_all_bases_and_profiles(self):
         for sid, expected in ((self.old, REFERENCE), (self.new, set(ESSENCES))):
             bows = bow_list(self.db, sid)
@@ -68,6 +155,21 @@ class BowPlans(unittest.TestCase):
                    r'.*?\["Bow"\] = "([^"]+)"')
         links = {name: (key, int(level), mod) for key, name, level, mod in re.findall(pattern, data)}
         pool = normal_pool(self.db, self.new, "Dualstring Bow", 82)
+        self.assertEqual({name for name in links if name.startswith("Perfect Essence")},
+                         {spec[0] for spec in PERFECT.values()})
+        for effect in ALLOYS.values():
+            raw = mods[effect.mod_key]
+            self.assertEqual(raw["generation_type"], effect.side)
+            self.assertEqual(raw["required_level"], effect.level)
+            self.assertEqual(raw["groups"], list(effect.families))
+            self.assertEqual(sorted(effect.bounds), sorted([v["min"], v["max"]] for v in raw["stats"]))
+        for name, side, groups, mod, _, _, bounds, _ in PERFECT.values():
+            key, level, target = links[name]
+            self.assertEqual((level, target), (72, mod))
+            self.assertIn("Removes a random modifier", items[key]["properties"]["description"])
+            raw = mods[target]
+            self.assertEqual((raw["generation_type"], raw["groups"], raw["required_level"]), (side, list(groups), 72))
+            self.assertEqual(bounds, [[v["min"], v["max"]] for v in raw["stats"]])
         for action, spec in ESSENCES.items():
             with self.subTest(action=action):
                 key, level, mod = links[spec.name]

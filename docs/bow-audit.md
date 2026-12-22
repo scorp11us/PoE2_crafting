@@ -23,7 +23,7 @@ python -m poe2craft bows --ilvl 82
 
 ## Currency and materials
 
-The index uses 165 distinct English names from the Currency category of [Exiled Exchange 2 a025aeb](https://github.com/Kvan7/Exiled-Exchange-2/blob/a025aeb/dataParser/output/en/items.ndjson), excluding internal and Vaal-prefixed entries. The 334 distinct names include those 165 currencies, 43 omens (excluding Omen of Corruption), 120 entries from the SoulCore category and 6 bow alloys. The index uses the EE2 spelling Omen of Putrefaction. Old ledger entries keep their original names. See [source notices](source-notices.txt). Some entries apply to other equipment or have disabled mechanics. Inclusion does not establish current drop availability.
+The index uses 165 distinct English names from the Currency category of [Exiled Exchange 2 a025aeb](https://github.com/Kvan7/Exiled-Exchange-2/blob/a025aeb/dataParser/output/en/items.ndjson), excluding internal and Vaal-prefixed entries. The 343 distinct names include those 165 currencies, 43 omens (excluding Omen of Corruption), 120 entries from the SoulCore category and 6 bow alloys. [RePoE 6e752dd](https://github.com/repoe-fork/poe2/blob/6e752dd/data/base_items.json) adds seven other alloys, Altered Collarbone and Omen of Chaotic Effectiveness to the manual ledger. The index uses the EE2 spelling Omen of Putrefaction. Old ledger entries keep their original names. See [source notices](source-notices.txt). Some entries apply to other equipment or have disabled mechanics. Inclusion does not establish current drop availability.
 
 | Mode | Coverage |
 |---|---|
@@ -32,7 +32,8 @@ The index uses 165 distinct English names from the Currency category of [Exiled 
 | Single currency preview | Alchemy and Fracturing |
 | Value ranges | Divine, without a probability assumption for numeric rolls |
 | Effect inspection | 31 bow essence names and six alloys from optional extras.json, including separate prefix and suffix records for Essence of the Abyss |
-| Directional planner and preview | 8 omens for Regal, Exalted, Chaos and Annulment |
+| Adaptive repair and preview | [Six Perfect Essences and six Alloys](adaptive.md#perfect-essences-and-alloys) |
+| Directional planner and preview | 10 omens for Regal, Exalted, Chaos, Annulment and Crystallisation |
 | Experimental preview and recording | 7 [extra omens](#experimental-omen-previews) |
 | Manual expenses | Every indexed name, including materials with no modeled effect |
 
