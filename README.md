@@ -27,6 +27,8 @@ The optional [1.0 bow comparison profile](docs/alternative-sources.md) checks Re
 
 After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or compare the synthetic example offline.
 
+The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It shows how each possible roll changes the next action and the chance to finish on this bow. For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
+
 ```powershell
 python -m poe2craft desktop
 python -m poe2craft bows --ilvl 82
@@ -37,9 +39,10 @@ python -m poe2craft advise examples/bow-blocked.txt examples/bow-recovery.json -
 python -m poe2craft advise examples/bow-blocked.txt examples/bow-restart.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-essences.json --summary
 python -m poe2craft advise examples/bow-magic.txt examples/bow-two-omens.json --summary
+python -m poe2craft advise examples/bow-magic.txt examples/bow-adaptive.json --summary
 ```
 
-See [bow repair and essence upgrades](docs/restart.md) for two-step completion chances within budget, the optional fresh-base comparison and experimental Magic to Rare upgrades. The last example requires profile 1.0 and extras.json. This profile supports 21 bow essences. The reference profile supports four. Set `omen_limit` to 2 to compare up to two directional omens on separate rolls. The [example with two omens](docs/bow-advisor.md#two-omens-on-separate-rolls) explains conditional step probabilities.
+See [bow repair and essence upgrades](docs/restart.md) for two-step completion chances within budget, the optional fresh-base comparison and experimental Magic to Rare upgrades. The last two examples require profile 1.0 and extras.json. This profile supports 21 bow essences. The reference profile supports four. Set `omen_limit` to 2 to compare up to two directional omens on separate rolls. The [example with two omens](docs/bow-advisor.md#two-omens-on-separate-rolls) explains conditional step probabilities.
 
 The optional desktop smoke test requires Tk and a dedicated display. Set POE_TEST_TK=1 only on a test desktop because the test replaces clipboard contents. See the [issue log](log_error.txt) for known limitations.
 

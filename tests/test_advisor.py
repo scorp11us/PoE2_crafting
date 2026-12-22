@@ -147,6 +147,45 @@ class BowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan(text, essences=["unknown"])
 
+    def test_adaptive_mixed_grades_and_hard_cap(self):
+        text = bow("Magic", "Cold")
+        settings = dict(adaptive=True, grade="compare", rates=dict(augment="0.1", perfect_regal="0.2"),
+                        base_cost="0.3")
+        report = self.plan(text, budget="0.6", **settings)
+        plan = report["adaptive"]
+        self.assertIsNone(report["affordable"])
+        self.assertIsNone(plan["fixed_plan"])
+        self.assertEqual(plan["first"], "augment")
+        self.assertEqual(plan["branches"][0]["next_action"], "perfect_regal")
+        self.assertEqual(plan["probability"], 1)
+        self.assertAlmostEqual(plan["expected_spend"], 0.3)
+        self.assertEqual(plan["expected_rolls"], 2)
+        self.assertNotIn("Pause.", summary(report))
+        for budget in ("0.599999999999", "0.1"):
+            self.assertIn("unavailable", self.plan(text, budget=budget, **settings)["adaptive"])
+
+    def test_adaptive_unknown_prices_and_stop(self):
+        self.assertNotIn("adaptive", self.plan(bow()))
+        self.assertIn("unavailable", self.plan(bow(), rates={}, adaptive=True)["adaptive"])
+        plan = self.plan(bow(), rates={}, adaptive=True, budget=None)["adaptive"]
+        self.assertIsNone(plan["expected_spend"])
+        self.assertGreaterEqual(plan["probability"] + 1e-14, plan["fixed_probability"])
+        bad = next(b for b in plan["branches"] if b["outcomes"][0]["tier"] == 2)
+        self.assertEqual(bad["next_action"], "stop")
+        self.assertEqual(bad["finish_probability"], 0)
+        self.assertEqual(self.plan(bow("Rare", "Damage 7\nSpeed"), adaptive=True)["status"], "complete")
+        with self.assertRaises(ValueError):
+            self.plan(bow(), adaptive="false")
+
+    def test_adaptive_goal_alternatives_and_ties(self):
+        report = self.plan(bow("Magic", "Cold"), goals=[dict(mod="Speed", alternatives=["Damage"])],
+                           rates=dict(augment="0.3", regal="0.1"), adaptive=True)
+        plan = report["adaptive"]
+        self.assertEqual(plan["first"], "regal")
+        self.assertEqual(plan["probability"], 1)
+        self.assertTrue(all(b["next_action"] == "complete" for b in plan["branches"]))
+        self.assertEqual(plan["expected_spend"], 0.1)
+
     def test_exact_two_goals(self):
         report = self.plan(bow())
         routes = {tuple(s["plan"]): s for s in report["strategies"]}
@@ -252,6 +291,8 @@ class BowTests(unittest.TestCase):
         ui.omens["dextral_exaltation"].set(True)
         ui.omen_limit.set(2)
         ui.begin()
+        self.assertIn("Adaptive plan", ui.output.get("1.0", "end"))
+        ui.adaptive.set(False)
         ui.omen_limit.set(1)
         ui.essences["battle"].set(False)
         ui.fields["Fresh"].delete(0, "end")
@@ -269,6 +310,7 @@ class BowTests(unittest.TestCase):
         self.assertTrue(ui.omens["dextral_exaltation"].get())
         self.assertTrue(ui.essences["battle"].get())
         self.assertEqual(ui.omen_limit.get(), 2)
+        self.assertTrue(ui.adaptive.get())
         self.assertEqual(ui.fields["Fresh"].get(), "0.5")
         self.assertIn("Required goals met", ui.output.get("1.0", "end"))
 

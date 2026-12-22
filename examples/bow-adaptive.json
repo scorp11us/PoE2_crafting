@@ -1,0 +1,10 @@
+{
+  "goals": [
+    {"mod": "PhysicalDamage", "tier": 3},
+    {"mod": "IncreasedAccuracy", "tier": 4}
+  ],
+  "adaptive": true,
+  "essences": ["greater_abrasion", "greater_battle"],
+  "rates": {"augment": "0.1", "regal": "0.5", "greater_abrasion": 2, "greater_battle": 2},
+  "budget": "2.1"
+}

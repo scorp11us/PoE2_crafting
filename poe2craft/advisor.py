@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from fractions import Fraction
 from functools import lru_cache
 
+from .adaptive import recommend, summary_lines
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
 from .bow_profile import PROFILE
@@ -216,8 +217,72 @@ def _evaluate(plan, stepper, prices, base, budget, goals):
     return result
 
 
+def _goal_flag(goals):
+    def flag(row):
+        for i, g in enumerate(goals):
+            if row["mod_id"] in g["ids"] and row["tier"] <= (g.get("tier") or 2**63):
+                return 1 << i
+        return 0
+
+    return flag
+
+
+def _draw_pools(db, snapshot, item, rows, flag, omens, essences, warnings):
+    limits = {r: tuple(slots(r, item["slot_adjustments"], item["matched_counts"]).values())
+              for r in ("magic", "rare")}
+    pools = {a: {} for a in ROLLS}
+    choices = defaultdict(set)
+    for row in rows:
+        bit = flag(row)
+        side = int(row["affix"] == "suffix")
+        families = frozenset(row["families"])
+        key = side, families, bit
+        weight = row["weight"]
+        for a, pool in pools.items():
+            if row["min_item_level"] >= FLOORS[a]:
+                pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
+        choices[bit].add((side, families))
+    for code, (orb, omen) in COMBINATIONS.items():
+        if omen in omens and orb in ROLLS:
+            side = int(OMENS[omen][1] == "suffix")
+            pools[code] = {k: w for k, w in pools[orb].items() if k[0] == side}
+    enabled = []
+    if item["rarity"] in ("normal", "magic"):
+        for code in essences:
+            row = essence_row(db, snapshot, item["item_level"], rows, code)
+            if row:
+                side = int(row["affix"] == "suffix")
+                pools[code] = {(side, frozenset(row["families"]), flag(row)): 1}
+                enabled.append(code)
+            else:
+                warnings.append(f"{ESSENCES[code].name} unavailable. Check family, level, extras and bow profile.")
+    return pools, limits, choices, enabled
+
+
+def update_adaptive(db, report, config, prices, remaining):
+    """Replan after the ledger has accounted for the latest observed action."""
+    if not config.get("adaptive") or report["status"] != "ready":
+        return
+    if config.get("budget") is not None and remaining is None:
+        report["adaptive"] = {"unavailable": "Remaining budget unknown. Check unconfirmed actions and missing prices."}
+        return
+    item = report["item"]
+    snapshot = item["snapshot_id"]
+    rows = normal_pool(db, snapshot, item["base_id"], item["item_level"],
+                       blocked_families=item["blocked_families"])
+    flag = _goal_flag(report["goals"])
+    pools, limits, _, _ = _draw_pools(db, snapshot, item, rows, flag, config.get("omens") or [],
+                                      config.get("essences") or [], [])
+    used = sum(n for code, n in report["ledger"]["confirmed"].items() if code in OMENS)
+    left = max(0, config.get("omen_limit", 1) - used)
+    report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
+                                   prices, remaining, left)
+
+
 def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",
-           omens=None, fresh_base_cost=None, essences=None, omen_limit=1):
+           omens=None, fresh_base_cost=None, essences=None, omen_limit=1, adaptive=False):
+    if type(adaptive) is not bool:
+        raise ValueError("Adaptive mode must be true or false")
     if type(omen_limit) is not int or omen_limit not in (1, 2):
         raise ValueError("Choose one or two directional omens per plan")
     if essences is None:
@@ -255,11 +320,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     goals = _goals(catalog, goals)
     required = sum(1 << i for i, g in enumerate(goals) if g["priority"] == "required")
 
-    def flag(row):
-        for i, g in enumerate(goals):
-            if row["mod_id"] in g["ids"] and row["tier"] <= (g.get("tier") or 2**63):
-                return 1 << i
-        return 0
+    flag = _goal_flag(goals)
 
     # Find the first item level allowing the entire combination on a blank bow.
     capacity = slots("rare", item["slot_adjustments"], Counter())
@@ -294,34 +355,8 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
                                   "Verify this target before spending currency.")
     if present & required == required:
         return dict(result, status="complete")
-    limits = {r: tuple(slots(r, item["slot_adjustments"], item["matched_counts"]).values())
-              for r in ("magic", "rare")}
-    pools = {a: {} for a in ROLLS}
-    choices = defaultdict(set)
-    for row in rows:
-        bit = flag(row)
-        side = int(row["affix"] == "suffix")
-        families = frozenset(row["families"])
-        key = side, families, bit
-        weight = row["weight"]
-        for a, pool in pools.items():
-            if row["min_item_level"] >= FLOORS[a]:
-                pool[key] = None if weight is None or pool.get(key, 0) is None else pool.get(key, 0) + weight
-        choices[bit].add((side, families))
-    for code, (orb, omen) in COMBINATIONS.items():
-        if omen in omens and orb in ROLLS:
-            side = int(OMENS[omen][1] == "suffix")
-            pools[code] = {k: w for k, w in pools[orb].items() if k[0] == side}
-    enabled = []
-    if item["rarity"] in ("normal", "magic"):
-        for code in essences:
-            row = essence_row(db, snapshot, item["item_level"], rows, code)
-            if row:
-                side = int(row["affix"] == "suffix")
-                pools[code] = {(side, frozenset(row["families"]), flag(row)): 1}
-                enabled.append(code)
-            else:
-                result["warnings"].append(f"{ESSENCES[code].name} unavailable. Check family, level, extras and bow profile.")
+    pools, limits, choices, enabled = _draw_pools(
+        db, snapshot, item, rows, flag, omens, essences, result["warnings"])
     needed = [choices[1 << i] for i, g in enumerate(goals)
               if not g["met"] and g["priority"] == "required"]
     if not _fits(needed, dict(enumerate(limits["rare"])), frozenset()):
@@ -380,6 +415,9 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             result[label] = min(strategies, key=lambda s: s[field])["plan"]
     if all(s["budget_chance"] for s in strategies):
         result["best_budget"] = max(strategies, key=lambda s: s["budget_chance"]["lower"])["plan"]
+    if adaptive:
+        result["adaptive"] = recommend(result, pools, limits, rows, flag, grade, prices,
+                                       None if funds is None else funds - base, omen_limit)
     return dict(result, status="ready")
 
 
@@ -456,6 +494,9 @@ def summary(report):
                 lines.append(f"Finish {option['complete']:.5%}   Open {option['open']:.4%}   "
                              f"Still blocked {option['blocked']:.4%}   Removal risk {option['risk']:.4%}")
             lines.append("Copy the bow again after one operation to update the plan.")
+        return "\n".join(lines)
+    if "adaptive" in report:
+        lines.extend(summary_lines(report))
         return "\n".join(lines)
     best = report["strategies"][0]
     if "affordable" in report:

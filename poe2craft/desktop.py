@@ -135,6 +135,8 @@ class Workbench:
         button(bar, "Preview", self.preview)
         button(bar, "Start session", self.begin)
         button(bar, "History", self.log)
+        self.adaptive = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Adaptive plan", variable=self.adaptive).pack(side="left", padx=5)
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=6)
         self.action = combo(bar, ["Infer", *TRACKABLE, *COMBINATIONS], 32)
@@ -173,6 +175,7 @@ class Workbench:
         self.replace(text)
         self.grade.set(config.get("grade", "standard"))
         self.omen_limit.set(config.get("omen_limit", 1))
+        self.adaptive.set(config.get("adaptive", False))
         for key, enabled in self.essences.items():
             enabled.set(key in (config.get("essences") or []))
         for key, enabled in self.omens.items():
@@ -322,7 +325,7 @@ class Workbench:
         return self.text.get("1.0", "end-1c"), dict(
             essences=[key for key, enabled in self.essences.items() if enabled.get()],
             omens=[key for key, enabled in self.omens.items() if enabled.get()],
-            omen_limit=self.omen_limit.get(),
+            omen_limit=self.omen_limit.get(), adaptive=self.adaptive.get(),
             goals=self.goals, grade=self.grade.get(), fresh_base_cost=fields.pop("Fresh") or None,
             base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
             rates=self.extra_rates | {k.lower(): v for k, v in fields.items() if v})

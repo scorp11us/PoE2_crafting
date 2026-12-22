@@ -172,3 +172,18 @@ Po współdzieleniu obliczeń i grupowaniu trafień ostatniego losowania
 1329 planów obliczono w około 7,5 s na maszynie testowej. Dla 654
 porównanych planów kolejność pozostała bez zmian. Przy wielu opcjach
 okno nadal może czekać na obliczenia. Czasy zależą od sprzętu i celów.
+
+2026-12-22 | PLAN-020 | ROZWIĄZANE | Jeden plan dla różnych wyników
+Stała kolejność działań pomijała możliwość zmiany esencji po wyniku
+Augmentation. Tryb Adaptive plan optymalizuje dalsze dodawanie modów
+po każdym wyniku. Na examples/bow-adaptive.json dla profilu 1.0
+i budżetu 2,1 Ex szansa modelowa rośnie z 2,681265% do 4,261194%.
+Potwierdzono niezależnym sumowaniem wag i testem wznowienia sesji.
+Wynik dotyczy konkretnego przykładu. Brak pomiaru błędu względem gry.
+
+2026-12-22 | PLAN-021 | OTWARTE | Zakres strategii adaptacyjnej
+Dodawanie modów i ratowanie zablokowanego Rare są liczone osobno.
+Szansa adaptacyjna nie uwzględnia późniejszej naprawy ani nowej bazy.
+Przy nieznanym saldzie rekomendacja budżetowa jest wstrzymywana.
+W trybie Compare część przewagi może wynikać z łączenia klas orbów.
+Szczegóły i założenia zapisano w docs/adaptive.md.

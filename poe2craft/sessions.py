@@ -2,10 +2,9 @@
 
 from collections import Counter
 import json
-from fractions import Fraction
 
 from .omens import COMBINATIONS, OMENS, expand_prices
-from .advisor import advise
+from .advisor import advise, update_adaptive
 from .essences import ESSENCES
 from .recovery import recovery_rank
 from .restart import budget_pick
@@ -117,21 +116,21 @@ def _current(db, snapshot, text, config):
 
 
 def _balance(db, session, report, config):
-    report["ledger"] = ledger(db, session)
-    remaining = report["ledger"]["remaining"]
+    report["ledger"], remaining = _ledger(db, session)
     budget_pick(report, remaining)
     rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
+    update_adaptive(db, report, config, rates, remaining)
     for option in report.get("recovery", []):
         price = rates.get(option["action"])
         option["cost"] = float(price) if price is not None else None
-        option["affordable"] = (price <= Fraction(str(remaining))
+        option["affordable"] = (price <= remaining
                                 if remaining is not None and price is not None else None)
     if report.get("recovery"):
         report["recovery"].sort(key=recovery_rank)
     if remaining is not None and report["strategies"]:
         affordable = [s for s in report["strategies"]
                       if all(a in rates for a in s["plan"])
-                      and sum(rates[a] for a in s["plan"]) <= Fraction(str(remaining))]
+                      and sum(rates[a] for a in s["plan"]) <= remaining]
         report["affordable"] = affordable[0]["plan"] if affordable else None
     return report
 
@@ -151,6 +150,10 @@ def resume(db, session):
 
 
 def ledger(db, session):
+    return _ledger(db, session)[0]
+
+
+def _ledger(db, session):
     row = db.execute("SELECT config FROM craft_sessions WHERE id=?", (session,)).fetchone()
     if not row:
         raise ValueError("Unknown session")
@@ -177,9 +180,9 @@ def ledger(db, session):
             spent += m["quantity"] * _amount(m["unit_exalt"])
     remaining = None
     if not pending and config.get("budget") is not None:
-        remaining = float(_amount(config["budget"]) - spent)
+        remaining = _amount(config["budget"]) - spent
     return dict(confirmed=dict(counts), materials=materials, pending=pending, known_exalt=float(spent),
-                remaining=remaining)
+                remaining=None if remaining is None else float(remaining)), remaining
 
 
 def confirm_last(db, session, action):
