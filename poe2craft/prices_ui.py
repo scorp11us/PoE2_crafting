@@ -3,17 +3,25 @@ import json
 import tkinter as tk
 from tkinter import ttk
 
+from .base_market import lookup
 from .economy import CORE, OPTIONAL, base_key, parse_prices
 from .omens import label
 
 
-def price_set(book, item):
+def base_quote(book, item):
     if not item:
         return None
-    base = book.get("bases", {}).get(base_key(item))
-    if base is None:
-        return None
-    return dict(book.get("rates", {}), base=base)
+    key = base_key(item)
+    if key in book.get("bases", {}):
+        price = book["bases"][key]
+        return dict(price=price, source="manual") if price is not None else None
+    return lookup(book, item)
+
+
+def price_set(book, item):
+    quote = base_quote(book, item)
+    if quote:
+        return dict(book.get("rates", {}), base=quote["price"])
 
 
 def read_prices(path):
@@ -37,6 +45,7 @@ def editor(app):
     key = base_key(item)
     auto = app.market.mode != "Manual"
     snapshot = app.market.snapshot
+    market_price = lookup(app.book, item) if auto else None
     if auto and not snapshot:
         app.market_status()
         app.note.config(text=tr("Wait for Scout or choose Manual.", "Poczekaj na Scout lub wybierz Ręcznie."))
@@ -54,7 +63,13 @@ def editor(app):
                             "Cena bazy Normal dotyczy tego typu łuku i iLvl.\nCeny walut są wspólne dla wszystkich łuków.")).pack(anchor="w", pady=6)
     if auto:
         ttk.Label(pane, text=f"PoE2 Scout · {snapshot['league']}   /   "
-                  + tr("Enter only the base price.", "Wpisz tylko cenę bazy.")).pack(anchor="w")
+                  + tr("Blank base = automatic", "Pusta baza = automat")).pack(anchor="w")
+    if market_price:
+        ttk.Label(pane, text=f"POE2WAY · iLvl {market_price['band']} · {market_price['price']} Ex"
+                  + f" · n={market_price['listings']} · {market_price['day']}").pack(anchor="w")
+    elif auto:
+        ttk.Label(pane, text=tr("No reliable base quote. Enter a price to compare.",
+                                "Brak wyceny bazy. Wpisz cenę, aby porównać.")).pack(anchor="w")
     tabs = ttk.Notebook(pane)
     tabs.pack(fill="x")
     rates = app.book.get("rates", {})
@@ -74,7 +89,7 @@ def editor(app):
             entry = ttk.Entry(page, width=12)
             entry.grid(row=i, column=1, padx=8)
             fields[code] = entry
-            entry.insert(0, app.book.get("bases", {}).get(key, "") if code == "base" else rates.get(code, ""))
+            entry.insert(0, (app.book.get("bases", {}).get(key) or "") if code == "base" else rates.get(code, ""))
             if auto and code != "base":
                 entry.configure(state="readonly")
     fields["base"].focus_set()
@@ -89,6 +104,12 @@ def editor(app):
             return
         bases = dict(app.book.get("bases", {}))
         if disable:
+            if auto:
+                bases[key] = None
+            else:
+                bases.pop(key, None)
+            values = rates
+        elif auto and not fields["base"].get().strip():
             bases.pop(key, None)
             values = rates
         else:

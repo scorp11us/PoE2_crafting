@@ -4,11 +4,13 @@ import json
 from threading import Thread
 import time
 
+from .base_market import download_bases
 from .economy import CORE, OPTIONAL, parse_prices
 from .exchange import CURRENCIES
 from .omens import label
-from .scout import CACHE_SECONDS, ENDPOINT, _fetch, _league, _quotes, _request, _valid_price
+from .scout import ENDPOINT, _fetch, _league, _quotes, _request, _valid_price
 
+CACHE_SECONDS = 3600
 MODES = ("Auto", "Auto HC", "Standard", "Hardcore", "Manual")
 CURRENCY = {**CURRENCIES, "Metadata/Items/Currency/CurrencyRemoveMod": "annul",
             "Metadata/Items/Currency/CurrencyUpgradeToRare": "alchemy"}
@@ -53,7 +55,7 @@ def essence_prices(data):
     return result
 
 
-def download(mode):
+def download(mode, previous=None):
     league = current_league(mode)
     quotes = _quotes(_fetch(league), CURRENCY)
     rates = {k: decimal(v["exalts_per_unit"]) for k, v in quotes.items() if k in (*CORE, "alchemy")}
@@ -62,7 +64,17 @@ def download(mode):
         extra = essence_prices(_fetch(league, "essences"))
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         extra = {}
-    return dict(league=league, fetched=int(time.time()), rates={**rates, **extra}, essences=len(extra))
+    result = dict(league=league, fetched=int(time.time()), rates={**rates, **extra}, essences=len(extra))
+    if previous is not None:
+        old = previous.get("market_bases") or {}
+        if old.get("league") == league and 0 <= time.time() - old.get("fetched", 0) < 3 * CACHE_SECONDS:
+            result["market_bases"] = old
+        else:
+            try:
+                result["market_bases"] = dict(download_bases(league), fetched=int(time.time()))
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
+                result["base_error"] = True
+    return result
 
 
 def write_data(path, data):
@@ -115,7 +127,10 @@ class Market:
         snap = self.snapshot
         if not snap:
             return {}
-        return dict(rates=snap["rates"], bases=self.bases.get(snap["league"], {}),
+        data = snap.get("market_bases")
+        if data and not 0 <= time.time() - data.get("fetched", 0) < 4 * CACHE_SECONDS:
+            data = None
+        return dict(rates=snap["rates"], bases=self.bases.get(snap["league"], {}), market_bases=data,
                     source={"league": snap["league"], "fetched": snap["fetched"]})
 
     def tick(self):
@@ -139,14 +154,16 @@ class Market:
             return True
         if self.mode == "Manual" or now < self.next_check:
             return False
-        if self.snapshot and now - self.snapshot["fetched"] < CACHE_SECONDS:
+        if self.snapshot and now - self.snapshot["fetched"] < CACHE_SECONDS and (
+                "market_bases" in self.snapshot or self.snapshot.get("base_error")):
             return False
         mode, job = self.mode, Future()
+        previous = self.snapshot or {}
         self.job = mode, job
 
         def run():
             try:
-                job.set_result(download(mode))
+                job.set_result(download(mode, previous))
             except Exception as exc:
                 job.set_exception(exc)
 

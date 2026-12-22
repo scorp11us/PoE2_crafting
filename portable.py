@@ -115,7 +115,7 @@ def check(root, db, catalog, settings, live=False):
             ui.switch_market()
             ui.poll()
             assert ui.market.job
-            ui.market.job[1].result(timeout=75)
+            ui.market.job[1].result(timeout=95)
             ui.poll()
             assert ui.market.snapshot and ui.book["rates"]["annul"]
             assert ui.job
@@ -127,6 +127,10 @@ def check(root, db, catalog, settings, live=False):
             tabs = next(w for w in pane.winfo_children() if w.winfo_class() == "TNotebook")
             fields = [w for w in tabs.winfo_children()[0].winfo_children() if w.winfo_class() == "TEntry"]
             assert fields[0].get() == "" and fields[1].get() == ui.book["rates"]["transmute"]
+            auto = ui.displayed["decision"]["economy"]
+            assert auto["source"]["base_quote"]["source"] == "POE2WAY"
+            assert auto["source"]["base_quote"]["band"] == "<75"
+            assert float(auto["prices"]["base"]) > 0
             fields[0].insert(0, "1")
             pane.winfo_children()[-1].winfo_children()[-1].invoke()
             ui.job.result(timeout=30)

@@ -7,9 +7,9 @@ from tkinter import ttk
 from concurrent.futures import ThreadPoolExecutor
 
 from .advisor import advise
-from .economy import compare
+from .economy import base_key, compare
 from .market import Market, MODES
-from .prices_ui import editor, price_set, read_prices
+from .prices_ui import base_quote, editor, price_set, read_prices
 from .craftlog import CraftLog, clipboard_sequence, decision
 from .analysis import analyze_item
 from .catalog import normal_pool, snapshot_info
@@ -259,6 +259,7 @@ class QuickBow:
         self.market_choice.pack(side="right", padx=(5, 0))
         self.market_choice.bind("<<ComboboxSelected>>", self.switch_market)
         self.market_note = line(market_row, "", MUTED, 9)
+        self.base_note = line(body, "", GOLD, 9)
         self.log_state = line(body, "", MINT, 9)
         self.refresh_language()
         root.update_idletasks()
@@ -519,6 +520,22 @@ class QuickBow:
                 self.log_status()
 
     def recalculate(self):
+        quote = base_quote(self.book, self.item)
+        source = dict(self.book.get("source") or {"mode": "manual"})
+        if quote:
+            source["base_quote"] = quote
+            if quote["source"] == "manual":
+                message = self.tr("Manual base", "Baza ręczna") + f" · {quote['price']} Ex"
+            else:
+                message = f"POE2WAY · iLvl {quote['band']} · ≈ {quote['price']} Ex · n={quote['listings']}"
+        elif self.item and self.market.snapshot:
+            if base_key(self.item) in self.book.get("bases", {}):
+                message = self.tr("Base comparison disabled", "Porównanie bazy wyłączone")
+            else:
+                message = self.tr("No base quote · see Prices", "Brak wyceny bazy · sprawdź Ceny")
+        else:
+            message = ""
+        self.base_note.config(text=message)
         if self.job:
             self.job.cancel()
             self.job = None
@@ -529,7 +546,7 @@ class QuickBow:
             self.result(self.tr("Choose a goal", "Wybierz cel"), self.tr("Select a modifier and tier, then click Add.", "Wskaż mod i tier poniżej, następnie kliknij Dodaj."))
         else:
             self.result(self.tr("Calculating…", "Obliczam…"), self.tr("Estimate based on the local catalog", "Szacunek na podstawie lokalnego katalogu"))
-            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals), price_set(self.book, self.item), self.book.get("source"))
+            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals), price_set(self.book, self.item), source)
 
     def close(self):
         self.worker.shutdown(wait=False, cancel_futures=True)

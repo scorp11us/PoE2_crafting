@@ -9,9 +9,11 @@ Kopiuj łuk przed pierwszą operacją i po każdej kolejnej. Sprawdź licznik. C
 W prawym górnym rogu wybierz Polski lub English. Aplikacja zapamięta wybór.
 
 Porównanie kosztów dla łuku Rare
-Auto pobiera z PoE2 Scout ceny walut i esencji dla bieżącej ligi bez HC co 6 godzin.
+Auto pobiera z PoE2 Scout ceny walut i esencji dla bieżącej ligi bez HC co godzinę.
 Na dole wybierz Auto, Auto HC, Standard, Hardcore lub Ręcznie. Sprawdź ligę i czas pobrania.
-Po skopiowaniu łuku kliknij Ceny. Wpisz tylko cenę nowej bazy Normal w Ex, np. 0 dla darmowej.
+Po skopiowaniu łuku aplikacja dobiera medianę ceny bazy z POE2WAY dla ligi, typu i przedziału iLvl.
+Dane z 14 dni są odświeżane co 3 godziny. n oznacza liczbę ofert. Minimum to 3 oferty.
+W panelu Ceny możesz zmienić wycenę ręcznie. Puste pole w trybie Auto przywraca wycenę automatyczną.
 Kliknij Zapisz i porównaj. Cena bazy dotyczy wybranej ligi, typu łuku i iLvl.
 Po błędzie pobierania kursów aplikacja zachowuje ostatni zestaw i ponawia próbę po 30 minutach.
 Tryb Ręcznie korzysta z osobnych cen i wyłącza automatyczne pobieranie.
