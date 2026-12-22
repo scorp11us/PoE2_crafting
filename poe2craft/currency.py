@@ -78,6 +78,11 @@ def _inclusion(rows, capacity, count):
 
 
 def preview(db, snapshot, text, action, side=None):
+    item, pool = prepare_item(db, snapshot, text)
+    return preview_prepared(db, snapshot, item, pool, action, side)
+
+
+def preview_prepared(db, snapshot, item, pool, action, side=None):
     from .omens import COMBINATIONS, OMENS, label
     code = action
     action, omen = COMBINATIONS.get(code, (code, None))
@@ -85,7 +90,6 @@ def preview(db, snapshot, text, action, side=None):
         if side is not None:
             raise ValueError("Choose a combination or a side, not both")
         side = OMENS[omen][1]
-    item, pool = prepare_item(db, snapshot, text)
     if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
         raise ValueError("Expected a recognized non-unique bow. " + " / ".join(item["issues"]))
     if action in REVEALS:
@@ -232,13 +236,14 @@ def preview(db, snapshot, text, action, side=None):
 def catalog():
     """Name index, separate from the set of mathematically modeled operations."""
     from pathlib import Path
-    from .omens import ADVISOR_OMENS, OMENS
+    from .omens import ADVISOR_OMENS, OMENS, OPENING_OMENS
     names = Path(__file__).with_name("currency_names.txt").read_text(encoding="utf-8").splitlines()
     by_name = {v: k for k, v in TRACKABLE.items()}
     materials = Path(__file__).with_name("material_names.txt").read_text(encoding="utf-8").splitlines()
     extra = Path(__file__).with_name("repoe_names.txt").read_text(encoding="utf-8").splitlines()
     omen_modes = {"Omen of " + key.replace("_", " ").title().replace("The ", "the "):
-                  "directional advisor and preview" if key in ADVISOR_OMENS else "omen preview"
+                  "directional advisor and preview" if key in ADVISOR_OMENS else
+                  "first action and preview" if key in OPENING_OMENS else "omen preview"
                   for key in OMENS}
     reveal_names = {k.replace("_", " ").title() for k in JAWBONES}
     reveal_names.update("Omen of " + k.replace("_", " ").title().replace("The ", "the ") for k in REVEAL_OMENS)
@@ -257,6 +262,8 @@ def catalog():
             mode = "recovery and preview"
         elif name in omen_modes:
             mode = omen_modes[name]
+        elif action == "alchemy":
+            mode = "first action and preview"
         elif action in PROPERTY_ACTIONS:
             mode = "property preview and tracking"
         elif action == "divine":

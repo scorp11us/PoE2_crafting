@@ -33,7 +33,8 @@ class CurrencyNames(unittest.TestCase):
         self.assertTrue({"Greater Iron Rune", "Soul Core of Zalatl", "Omen of Putrefaction"} <= names)
         self.assertNotIn("Omen of Corruption", names)
         self.assertEqual(sum(r["mode"].startswith("directional") for r in rows), 10)
-        self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 8)
+        self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 1)
+        self.assertEqual(sum(r["mode"] == "first action and preview" for r in rows), 8)
         self.assertFalse(any("vaal" in r["name"].lower() for r in rows))
         self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE))
 

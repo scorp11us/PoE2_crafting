@@ -12,7 +12,7 @@ from .bows import bow_list, SHORT
 from .guaranteed import REPLACEMENTS, replacement_rows
 from .essences import ESSENCES, REFERENCE
 from .bow_profile import PROFILE
-from .omens import ADVISOR_OMENS, OMENS, COMBINATIONS
+from .omens import ADVISOR_OMENS, OPENING_OMENS, OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
 from .sessions import record_material, resume, confirm_last, history, ledger, observe, start
@@ -70,12 +70,13 @@ class Workbench:
         if not extended:
             essence_menu.add_separator()
             essence_menu.add_command(label="More essences in bow profile 1.0", state="disabled")
-        self.omens = {key: tk.BooleanVar() for key in OMENS if key in ADVISOR_OMENS}
+        self.omens = {key: tk.BooleanVar() for key in OMENS if key in ADVISOR_OMENS | OPENING_OMENS}
         submenu = tk.Menu(menu, tearoff=False)
         menu.add_cascade(label="Advisor omens", menu=submenu)
         for key, enabled in self.omens.items():
             name = key.replace("_", " ").title()
-            submenu.add_checkbutton(label=f"{name} ({OMENS[key][1]})", variable=enabled)
+            hint = "first action" if key in OPENING_OMENS else OMENS[key][1]
+            submenu.add_checkbutton(label=f"{name} ({hint})", variable=enabled)
         self.omen_limit = tk.IntVar(value=1)
         submenu.add_separator()
         submenu.add_checkbutton(label="Allow two omens on separate rolls", variable=self.omen_limit,

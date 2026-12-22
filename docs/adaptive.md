@@ -89,3 +89,13 @@ The example targets extra fire damage while retaining T1 attack speed. The Rare 
 These effects never appear in the ordinary random pool. Use advanced copy for multi-line effects. The planner excludes occupied families before the roll, including the shared family of the four extra damage effects. It assumes uniform removal among unfractured modifiers that satisfy the omen and leave space for the new modifier. For example, a full prefix side requires removing a prefix to add another. These eligibility assumptions, item-level gates and frequencies still need in-game checks. Each operation uses one of two repairs on the original bow.
 
 [Path of Building 4ca8cb2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/4ca8cb2/src/Data/Essence.lua) supplies the six Bow mappings. [RePoE 6e752dd](https://github.com/repoe-fork/poe2/blob/6e752dd/data/mods.json) supplies tiers and families. PoE-Craft extras.json links effects to bows and supplies the English templates. Its merged ranges include other weapon types. The model uses bow-specific values.
+
+## Current bow actions
+
+Enable **Adaptive plan**, enter an Alchemy rate or select an omen marked **first action** and supply both rates. The planner considers Alchemy on Normal or unfractured Magic bows, Sinistral and Dextral Alchemy, both Homogenising omens, Greater Exaltation, Greater Annulment and Whittling. These options apply to the current copy only. Subsequent branches use the regular adaptive actions. Copy again after each operation to reconsider these options. This is a limited lookahead and can underestimate strategies that require one of these actions later.
+
+```powershell
+python -m poe2craft advise examples/bow-normal.txt examples/bow-alchemy.json --summary
+```
+
+The example targets T1 additional arrows. The comparison uses full sets of four Alchemy draws or two Greater Exaltation draws, removing conflicting families and occupied slots between draws. Each set costs one orb and at most one omen. Alchemy discards existing explicit modifiers. Greater Annulment removes an unordered pair, uses one repair and must leave at least one modifier. The output groups results by matched goal indices and next decision. JSON indices start at zero. See [model assumptions](bow-audit.md#experimental-omen-previews) for the unverified rules.

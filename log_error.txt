@@ -266,3 +266,8 @@ wymagają sprawdzenia w grze. Zbiorcze użycia rozliczamy ręcznie.
 Dla czterech baz znamy zakres 25–35% szansy na dodatkowe Chain.
 Brakuje rozkładu wartości, a identycznego wyniku nie widać w schowku.
 Podgląd podaje zakres. Sesja rozlicza potwierdzoną zmianę implicitu.
+
+2026-12-22 | PLAN-033 | CZĘŚCIOWO ROZWIĄZANE | Operacje wielokrotne
+Planer porównuje Alchemy i 7 dodatkowych omenów na aktualnej kopii łuku.
+Liczy wspólne wyniki losowań, ale nie przewiduje użycia tych operacji
+w dalszych krokach. Po wklejeniu kolejnej kopii ocenia je ponownie.

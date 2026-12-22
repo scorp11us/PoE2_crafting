@@ -12,7 +12,8 @@ from .catalog import normal_pool
 from .bow_profile import PROFILE
 from .bows import DISPUTED
 from .currency import CHAOS, FLOORS, ROLLS, TRACKABLE
-from .omens import ADVISOR_OMENS, COMBINATIONS, OMENS, expand_prices, label as action_label, variants
+from .openers import opening_actions
+from .omens import ADVISOR_OMENS, OPENING_OMENS, COMBINATIONS, OMENS, expand_prices, label as action_label, variants
 from .restart import budget_pick, compare_repairs
 from .recovery import _fits, recovery_options
 from .essences import ESSENCES, essence_row, upgrades
@@ -274,7 +275,8 @@ def update_adaptive(db, report, config, prices, remaining):
     # then let the solver exclude occupied families separately in each state.
     rows = normal_pool(db, snapshot, item["base_id"], item["item_level"])
     flag = _goal_flag(report["goals"])
-    omens = config.get("omens") or []
+    enabled = config.get("omens") or []
+    omens = [o for o in enabled if o in ADVISOR_OMENS]
     blank = dict(item, rarity="normal", matched_counts=Counter())
     pools, limits, _, _ = _draw_pools(db, snapshot, blank, rows, flag, omens, config.get("essences") or [], [])
     counts = report.get("ledger", {}).get("confirmed", {})
@@ -284,12 +286,14 @@ def update_adaptive(db, report, config, prices, remaining):
     fresh = config.get("fresh_base_cost")
     if counts.get("restart"):
         fresh, repairs = None, 0
+    openings = opening_actions(db, snapshot, item, rows, config.get("grade", "standard"),
+                               enabled, prices, remaining, left, repairs)
     active = {e["matches"][0]["mod_id"] for e in item["explicit"]}
     if REPLACEMENTS.keys() & (prices.keys() | active):
         rows.extend(r for r in replacement_rows(db, snapshot, item["item_level"])
                     if r["mod_id"] in prices or r["mod_id"] in active)
     report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
-                                   prices, remaining, left, omens=omens, repairs=repairs,
+                                   prices, remaining, left, omens=omens, repairs=repairs, openings=openings,
                                    fresh=None if fresh is None else _amount(fresh))
 
 
@@ -308,9 +312,10 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         _amount(fresh_base_cost)
     if omens is None:
         omens = []
-    if not isinstance(omens, list) or any(not isinstance(o, str) or o not in ADVISOR_OMENS for o in omens):
+    if not isinstance(omens, list) or any(not isinstance(o, str) or o not in ADVISOR_OMENS | OPENING_OMENS for o in omens):
         raise ValueError("Choose a list of supported directional omens")
-    omens = list(dict.fromkeys(omens))
+    enabled_omens = list(dict.fromkeys(omens))
+    omens = [o for o in enabled_omens if o in ADVISOR_OMENS]
     if grade not in ("standard", "greater", "perfect", "compare"):
         raise ValueError("Invalid currency grade")
     item, rows = prepare_item(db, snapshot, text)
@@ -361,6 +366,9 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     if omens:
         limit = "one directional omen" if omen_limit == 1 else "two directional omens on separate rolls"
         result["warnings"].append(f"Comparing up to {limit} per plan. Recheck after each roll.")
+    if OPENING_OMENS.intersection(enabled_omens) or "alchemy" in prices:
+        result["warnings"].append("Alchemy and first-action omens require Adaptive plan and rates. "
+                                  "Compared only for the current copy. Recalculate after each roll.")
     if essences:
         result["warnings"].append("Essence guarantees refer to the modeled tier only. Check in-game eligibility.")
     if any(key in REPLACEMENTS for g in goals for key in g["ids"]):
@@ -377,7 +385,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     def finish(status):
         result["status"] = status
         if adaptive:
-            config = dict(adaptive=True, grade=grade, omens=omens, essences=essences,
+            config = dict(adaptive=True, grade=grade, omens=enabled_omens, essences=essences,
                           omen_limit=omen_limit, fresh_base_cost=fresh_base_cost, budget=budget)
             update_adaptive(db, result, config, prices, None if funds is None else funds - base)
         return result

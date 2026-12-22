@@ -24,6 +24,7 @@ OMENS = {
     "dextral_exaltation": ("exalt", "suffix"),
 }
 ADVISOR_OMENS = {key for key, (orb, side) in OMENS.items() if side and orb != "alchemy"}
+OPENING_OMENS = set(OMENS) - ADVISOR_OMENS - {"the_blessed"}
 FAMILIES = PARENT | dict.fromkeys(CHAOS, "chaos") | {"annul": "annul", "alchemy": "alchemy", "divine": "divine"}
 FAMILIES.update(dict.fromkeys(REPLACEMENTS, "crystallisation"))
 COMBINATIONS = {orb + "+" + omen: (orb, omen)

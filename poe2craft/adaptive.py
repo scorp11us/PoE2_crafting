@@ -10,6 +10,7 @@ from .analysis import slots
 from .currency import CHAOS, FLOORS, PARENT, ROLLS
 from .guaranteed import REPLACEMENTS
 from .essences import ESSENCES
+from .openers import outcomes as opening_outcomes
 from .omens import COMBINATIONS, OMENS, label, variants
 
 
@@ -75,7 +76,7 @@ def _continuations(model):
 
 
 def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_limit,
-              *, omens=(), repairs=0, fresh=None):
+              *, omens=(), repairs=0, fresh=None, openings=None):
     """Maximize completion probability under a hard per-branch spending cap."""
     item = report["item"]
     goals = report["goals"]
@@ -367,6 +368,36 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         return best
 
     best = solve(*root)
+    best_groups = None
+    opening_risk = 0
+
+    def lookup_bit(row):
+        return bit_for(lookup[row["mod_id"], row["tier"]])
+
+    # The current bow has exact modifier levels and tags. Evaluate these
+    # operations before merging future states that intentionally drop them.
+    for code, view in (openings or {}).items():
+        orb = code.partition("+")[0]
+        repair = orb in CHAOS or orb == "annul"
+        left = omen_limit - (code in COMBINATIONS)
+        balance = None if funds is None else funds - costs[code]
+        groups_by_result = defaultdict(list)
+        risks = 0
+        for removed, mods, mass in opening_outcomes(view, initial, pools, keys, conflicts,
+                                                     limits["rare"], lookup_bit, side_masks):
+            child = follow("rare", mods, left, balance, repairs - repair, False)
+            if state(removed)[0] & required:
+                risks += mass
+            groups_by_result[state(mods)[0], child.action].append((mass, child))
+        mean = _mean(pair for group in groups_by_result.values() for pair in group)
+        if mean is None:
+            continue
+        choice = mean._replace(action=code, rolls=mean.rolls + 1,
+                               spend=None if mean.spend is None else costs[code] / scale + mean.spend,
+                               repair_probability=1 if repair else mean.repair_probability)
+        options.append(choice)
+        if choice.probability and (best is STOP or _rank(choice) > _rank(best)):
+            best, best_groups, opening_risk = choice, groups_by_result, min(1, risks)
     if best is STOP:
         solve.cache_clear()
         replacement.cache_clear()
@@ -384,7 +415,15 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     balance = None if funds is None else funds - costs[code]
     branches = []
     removal_risk = 0
-    if code == "restart":
+    if best_groups is not None:
+        removal_risk = opening_risk
+        for (mask, action), group in best_groups.items():
+            mass = sum(w for w, _ in group)
+            child = _mean(group)._replace(action=action)
+            branch = describe([], mass, child)
+            branch["matched_goals"] = [i for i in range(len(goals)) if mask & (1 << i)]
+            branches.append(branch)
+    elif code == "restart":
         branches.append(describe([], 1, follow("normal", 0, allowance, balance, 0, True)))
     else:
         if code in removal:
@@ -455,6 +494,9 @@ def _branch_lines(plan):
     for branch in plan["branches"]:
         removed = branch["removed"]
         name = f"{removed['name']} T{removed['tier']}" if removed else None
+        if "matched_goals" in branch:
+            hits = ", ".join(str(i + 1) for i in branch["matched_goals"])
+            name = "Goals met: " + hits if hits else "No goals met"
         by_removal[name][branch["goal"], branch["next_action"]].append(branch)
     for removed, grouped in by_removal.items():
         residual = max((key for key in grouped if key[0] is None),
@@ -479,7 +521,9 @@ def _branch_lines(plan):
             result = ", ".join(parts)
             if key == residual and len(parts) > 3:
                 result = "All other rolls" if len(grouped) > 1 else "Any replacement roll"
-            if removed:
+            if "matched_goals" in branches[0]:
+                result = removed
+            elif removed:
                 result = f"Removed {removed}" + (f" • added {result}" if result else "")
             if plan["first"] == "restart":
                 result = "Fresh Normal bow"
@@ -502,7 +546,7 @@ def summary_lines(report):
         lines.append(f"Best fixed add-only plan   {_chance(plan['fixed_probability'], 6)}   " + " → ".join(plan["fixed_plan"]))
     if plan["remaining"] is not None:
         lines.append(f"Available from here   {plan['remaining']:g} Ex")
-    lines.append(f"Directional omens left   {plan['omen_limit']}")
+    lines.append(f"Omens left   {plan['omen_limit']}")
     if plan["repairs_left"]:
         lines.append(f"Repairs left on this bow   {plan['repairs_left']}   •   "
                      f"chance of using a repair   {plan['repair_probability']:.4%}")
@@ -515,7 +559,7 @@ def summary_lines(report):
         lines.append("Copy a new Normal bow of this base and item level. Confirm restart to record its price.")
     if plan["removal_risk"]:
         lines.append(f"First roll • risk of removing a required modifier   {plan['removal_risk']:.4%}")
-    if plan["repairs_left"] or plan["fresh_available"]:
+    if plan["repairs_left"] or plan["fresh_available"] or len(plan["alternatives"]) > 1:
         lines.append("Chance to finish by first action, including later decisions")
         for option in plan["alternatives"]:
             lines.append(f"    {label(option['first'])}   {_chance(option['probability'], 6)}")

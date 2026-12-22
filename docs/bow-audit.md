@@ -29,12 +29,12 @@ The index uses 165 distinct English names from the Currency category of [Exiled 
 |---|---|
 | Advisor and preview | Transmutation, Augmentation, Regal and Exalted, each in three grades, plus [up to 21 optional essences](restart.md) |
 | Recovery and preview | Annulment and three grades of Chaos |
-| Single currency preview | Alchemy and Fracturing |
+| Single currency preview | Fracturing |
 | Value ranges | Divine, without a probability assumption for numeric rolls |
 | Effect inspection | 31 bow essence names and six alloys from optional extras.json, including separate prefix and suffix records for Essence of the Abyss |
 | Adaptive repair and preview | [Six Perfect Essences and six Alloys](adaptive.md#perfect-essences-and-alloys) |
 | Directional planner and preview | 10 omens for Regal, Exalted, Chaos, Annulment and Crystallisation |
-| Experimental preview and recording | 8 [extra omens](#experimental-omen-previews) |
+| Experimental preview and recording | Alchemy and 8 [extra omens](#experimental-omen-previews) |
 | Manual expenses | Every indexed name, including materials with no modeled effect |
 
 Advisor grade defaults to standard. Compare evaluates three sets of same-grade add-only plans. The two-step recovery comparison can mix grades. Set grade to compare in the JSON file or select Advisor grade → Compare. Use Other rates for individual prices. A missing rate prevents a cost forecast for that route. The existing odds, simulate and cost commands remain standard-only.
@@ -58,7 +58,7 @@ Replace 1 with a saved session ID. The expense example uses an invented price.
 
 ## Experimental omen previews
 
-Select a combination in the desktop recording dropdown and open the currency preview. Use **Record result** after the roll, or **Confirm last** after a clipboard change. The ledger counts both components. The automatic planner excludes the following eight omens.
+Select a combination in the desktop recording dropdown and open the currency preview. Use **Record result** after the roll, or **Confirm last** after a clipboard change. The ledger counts both components. Adaptive planning compares these omens for the current bow when enabled and priced, except Omen of the Blessed, which changes implicit values only.
 
 | Combination | Model assumption |
 |---|---|
