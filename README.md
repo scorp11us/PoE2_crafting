@@ -185,5 +185,6 @@ The integration tests compare the Flexed Crossbow query with source JSON at four
 
 ## Portable Windows build
 
-From the repository root in PowerShell with Python 3.15 x64 including Tk, PyInstaller 6.22.3 and the reference archive above, run `.\build-portable.ps1`. Move the previous output folder first. Extract the entire ZIP in portable-out to a writable folder. Launch PoE2-Clipboard.exe and resume session 1 for the Fanatic Bow demo. The executable accepts --self-test to load the demo and calculate a preview without displaying the window. Keep the SQLite file with the executable when moving saved sessions.
-After Resume or Start session, click Nakładka for a draggable always-on-top session panel in windowed or borderless mode. The open overlay previews copied bows every 500 ms. Nowa sesja starts a separate history for a different base or level with the saved goals and prices. Zapisz wynik logs a change. Automatic saving remains opt-in. Warsztat returns to the editor.
+Run `portable-out/PoE2-Bow.exe` by itself. The always-on-top panel previews copied English bows automatically. Pause clipboard reading with the Ctrl+C button. Choose a modifier and worst accepted tier, then click **Dodaj / zmień**. Select a goal and click **Usuń** to remove it. Only goals persist in %LOCALAPPDATA%/PoE2Craft/goals.json. The standalone preview uses the default adaptive planner without exchange prices or session tracking. The full workshop remains available via the desktop command.
+
+Build from PowerShell with Python 3.15 x64 including Tk, PyInstaller 6.22.3 and the reference archive above via `.\build-portable.ps1`. The build embeds a fresh catalog. Run the EXE with --self-test to test a simulated clipboard, goal selection and recalculation with temporary settings.

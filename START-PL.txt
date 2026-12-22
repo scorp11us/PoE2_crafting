@@ -1,19 +1,7 @@
-﻿PoE2 Crafting | Windows x64 | wersja testowa
-Rozpakuj cały folder w miejscu, w którym możesz zapisywać pliki.
-Uruchom PoE2-Clipboard.exe i kliknij Resume dla sesji 1.
-Przykład to Fanatic Bow, poziom 100, cel AdditionalArrows T1.
-Ceny są przykładowe, a szanse szacunkowe. Preview przelicza plan bez zapisu.
-Własny łuk wklej po angielsku z zaawansowanymi opisami lub użyj Create.
-Wybierz modyfikator i tier, kliknij Add, następnie Preview.
-Start session zapisuje nową sesję. Record result zapisuje wynik operacji.
-Nie usuwaj _internal ani poe2.sqlite3. Baza zawiera lokalną historię.
+﻿PoE2-Bow.exe | Windows x64
+Uruchom sam plik EXE. Skopiuj angielski opis łuku w grze przez Ctrl+C.
+Wybierz mod i tier. Dodaj / zmień zapisuje cel, Usuń kasuje zaznaczony cel.
+Nowy łuk automatycznie odświeża podgląd. Przycisk Ctrl+C wstrzymuje odczyt.
+Cele są przechowywane w %LOCALAPPDATA%\PoE2Craft\goals.json.
+Podgląd nie zapisuje przedmiotów ani historii operacji. Szanse są szacunkowe.
 Źródło katalogu offline: https://github.com/YacineBedd/PoE-Craft
-
-NAKŁADKA | Gra w oknie lub bez ramek
-Kliknij Resume lub Start session, potem Nakładka. Przeciągnij nagłówek.
-Ctrl+C na angielskim łuku automatycznie odświeża podgląd w nakładce.
-Inna baza lub poziom przedmiotu → Nowa sesja zachowuje cele i ceny.
-Warsztat pozwala zmienić cele. Zatwierdź je przez Start session.
-Zapisz wynik dodaje zmianę tego samego łuku do historii.
-Monitor clipboard włącza automatyczny zapis zmian tego samego łuku.
-Po zapisie wybierz walutę i Confirm last, jeśli potrzebne.

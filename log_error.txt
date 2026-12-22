@@ -284,3 +284,4 @@ Resolve the database next to the executable and package a fresh import with a de
 Verified the extracted EXE from TEMP via --self-test (exit 0).
 Overlay | Hide stale recommendations on failed reads and pending costs. Stop automatic monitoring after a rejected observation. Verified packaged window and demo action with --self-test.
 Overlay clipboard | Resume disabled auto-save and the session rejected Heavy Bow iLvl 65 after Fanatic Bow. Preview copied bows independently of auto-save, offer a separate session, and show minimum required level. Verified packaged preview and separate history.
+QuickBow | Removed demo-session dependency from portable startup. Built a single EXE with a clean embedded catalog and tested in an otherwise empty directory with simulated Heavy Bow copies and goal changes.
