@@ -1,6 +1,6 @@
 ﻿PoE2 Crafting | Windows x64 | wersja testowa
 Rozpakuj cały folder w miejscu, w którym możesz zapisywać pliki.
-Uruchom PoE2-Overlay.exe i kliknij Resume dla sesji 1.
+Uruchom PoE2-Clipboard.exe i kliknij Resume dla sesji 1.
 Przykład to Fanatic Bow, poziom 100, cel AdditionalArrows T1.
 Ceny są przykładowe, a szanse szacunkowe. Preview przelicza plan bez zapisu.
 Własny łuk wklej po angielsku z zaawansowanymi opisami lub użyj Create.
@@ -11,7 +11,9 @@ Nie usuwaj _internal ani poe2.sqlite3. Baza zawiera lokalną historię.
 
 NAKŁADKA | Gra w oknie lub bez ramek
 Kliknij Resume lub Start session, potem Nakładka. Przeciągnij nagłówek.
-Po jednej operacji skopiuj ten sam łuk i kliknij Zapisz ze schowka.
-Zmiana trafia do historii aktywnej sesji. Warsztat przywraca pełne okno.
-Wybierz użytą walutę i Confirm last, jeśli wynik wymaga potwierdzenia.
-Monitor clipboard włącza automatyczny zapis także w nakładce.
+Ctrl+C na angielskim łuku automatycznie odświeża podgląd w nakładce.
+Inna baza lub poziom przedmiotu → Nowa sesja zachowuje cele i ceny.
+Warsztat pozwala zmienić cele. Zatwierdź je przez Start session.
+Zapisz wynik dodaje zmianę tego samego łuku do historii.
+Monitor clipboard włącza automatyczny zapis zmian tego samego łuku.
+Po zapisie wybierz walutę i Confirm last, jeśli potrzebne.

@@ -431,6 +431,30 @@ class BowTests(unittest.TestCase):
         self.assertEqual(events[3]["delta"]["removed"][0][2], [8])
 
     @unittest.skipUnless(os.environ.get("POE_TEST_TK"), "Requires a graphical display")
+    def test_overlay_copy(self):
+        from poe2craft.desktop import Workbench, tk
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        ui = Workbench(root, self.db)
+        first, _ = start(self.db, self.snapshot, bow(), self.config)
+        ui.sessions.set(str(first))
+        ui.restore()
+        ui.open_overlay()
+        root.clipboard_get = lambda: bow(level=65)
+        ui.poll()
+        self.assertIn("65", ui.overlay.header.cget("text"))
+        self.assertEqual(len(history(self.db, first)), 1)
+        ui.overlay.save.invoke()
+        self.assertNotEqual(first, ui.session)
+        root.clipboard_get = lambda: bow("Magic", "Speed", level=65)
+        ui.poll()
+        self.assertEqual(len(history(self.db, ui.session)), 1)
+        ui.overlay.save.invoke()
+        ui.poll()
+        self.assertEqual(len(history(self.db, ui.session)), 2)
+        ui.overlay.close()
+
+    @unittest.skipUnless(os.environ.get("POE_TEST_TK"), "Requires a graphical display")
     def test_workbench(self):
         from poe2craft.desktop import Workbench, tk
         root = tk.Tk()

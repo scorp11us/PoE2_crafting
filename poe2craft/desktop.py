@@ -16,7 +16,8 @@ from .omens import ADVISOR_OMENS, OPENING_OMENS, OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
 from .overlay import Overlay
-from .sessions import record_material, resume, confirm_last, history, ledger, observe, start
+from .analysis import analyze_item
+from .sessions import preview_observation, record_material, resume, confirm_last, history, ledger, observe, start
 
 
 class Workbench:
@@ -173,10 +174,15 @@ class Workbench:
     def open_overlay(self):
         if not self.session:
             raise ValueError("Najpierw wybierz Resume lub Start session.")
-        self.overlay = Overlay(self, resume(self.db, self.session)[2])
+        _, self.saved_config, report = resume(self.db, self.session)
+        self.overlay = Overlay(self, report)
+        self.seen = None
 
     def refresh_overlay(self):
-        self.overlay.update(resume(self.db, self.session)[2])
+        text, _, report = resume(self.db, self.session)
+        self.replace(text)
+        self.show(summary(report))
+        self.overlay.update(report)
 
     def refresh(self):
         ids = [row[0] for row in self.db.execute("SELECT id FROM craft_sessions ORDER BY id DESC")]
@@ -411,19 +417,41 @@ class Workbench:
         self.show(json.dumps(ledger(self.db, self.session), indent=2) + "\n\n" + "\n\n".join(f"{e['recorded']} UTC   {e['status']} {e['action'] or ''}\n"
                               + json.dumps(e["delta"]) for e in history(self.db, self.session)))
 
+    def copied_bow(self, text, save=False):
+        if text == self.last.strip():
+            if self.overlay:
+                self.refresh_overlay()
+            return
+        old = analyze_item(self.db, self.snapshot, self.last)
+        new = analyze_item(self.db, self.snapshot, text)
+        different = any(old[k] != new[k] for k in ("base_id", "item_level"))
+        if self.overlay and (different or not save):
+            report = (advise(self.db, self.snapshot, text, **self.saved_config) if different else
+                      preview_observation(self.db, self.session, self.snapshot, text, self.saved_config))
+            self.overlay.update(report, draft=text, different=different)
+            self.replace(text)
+            self.show(summary(report))
+            self.status.set("Podgląd ze schowka. Start session rozpocznie osobną historię.")
+        elif different:
+            self.replace(text)
+            self.watch.set(False)
+            self.status.set("Inny łuk. Wybierz Start session, aby rozpocząć nową historię.")
+        else:
+            self.record(text)
+
     def poll(self):
-        if self.watch.get() and self.session:
+        if self.session and (self.overlay or self.watch.get()):
             try:
-                text = self.root.clipboard_get().strip()
+                text = self.root.clipboard_get().strip().lstrip("\ufeff").replace("\r\n", "\n")
             except tk.TclError:
                 text = ""
-            if text != self.last and text.startswith(("Item Class: Bows", "Item Class: Bow\n")):
-                self.run(lambda: self.record(text))
-                if text != self.last:
+            previous = self.seen if self.overlay else self.last.strip()
+            if text != previous and text.partition("\n")[0] in ("Item Class: Bows", "Item Class: Bow"):
+                self.seen = text
+                self.run(lambda: self.copied_bow(text, self.watch.get()))
+                if not self.overlay and text != self.last.strip():
                     self.watch.set(False)
-                    if self.overlay:
-                        self.overlay.header.config(text='Monitorowanie wyłączone')
-        self.root.after(850, self.poll)
+        self.root.after(500, self.poll)
 
 
 def launch(db, snapshot=None):

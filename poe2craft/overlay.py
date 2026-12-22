@@ -11,6 +11,9 @@ def guidance(report):
         return "Cel osiągnięty", "Zakończ crafting"
     if report.get("ledger", {}).get("pending"):
         return "Sprawdź historię", "Potwierdź operację lub sprawdź cenę w warsztacie"
+    minimum = report.get("minimum_ilvl")
+    if minimum and report["item"]["item_level"] < minimum:
+        return "Za niski poziom łuku", f"Wybrany cel wymaga iLvl {minimum}. Zmień cel w warsztacie."
     if plan is None:
         return "Brak planu adaptacyjnego", "Sprawdź plan w warsztacie"
     if "unavailable" in plan:
@@ -55,6 +58,7 @@ class Overlay:
                       activebackground="#375161", activeforeground="white", bd=0,
                       font=("Segoe UI", 9), padx=8, pady=3, cursor="hand2").pack(
                           side="left", expand=True, fill="x", padx=2)
+        self.save = bar.winfo_children()[0]
         win.bind("<Escape>", self.close)
         win.protocol("WM_DELETE_WINDOW", self.close)
         self.update(report)
@@ -72,28 +76,47 @@ class Overlay:
         self.app.overlay_position = f"+{x}+{y}"
         self.win.geometry(self.app.overlay_position)
 
-    def update(self, report):
+    def update(self, report, draft=None, different=False):
+        self.draft = draft
+        self.different = different
+        self.save.config(text="Nowa sesja" if different else "Zapisz wynik" if draft else "Zapisz ze schowka")
         item = report["item"]
-        mode = "AUTO" if self.app.watch.get() else "RĘCZNIE"
+        mode = "PODGLĄD" if draft else "AUTOZAPIS" if self.app.watch.get() else "CTRL+C"
         self.header.config(text=f"⠿  {item['base']}   /   iLvl {item['item_level']}    ·    {mode}")
         action, stats = guidance(report)
         self.action.config(text=action)
         self.stats.config(text=stats)
 
     def error(self, message):
+        self.draft = None
+        self.save.config(text="Zapisz ze schowka")
         self.action.config(text="Nie zapisano wyniku")
         self.stats.config(text=str(message)[:150])
 
     def copy(self):
+        if self.draft:
+            if self.different:
+                self.app.run(self.new_session)
+            else:
+                self.app.run(lambda: self.app.record(self.draft))
+            return
         try:
-            text = self.win.clipboard_get().strip()
+            text = self.win.clipboard_get().strip().replace("\r\n", "\n")
         except tk.TclError:
             return self.error("Skopiuj angielski opis łuku.")
-        if not text.startswith(("Item Class: Bows", "Item Class: Bow\n")):
+        if text.partition("\n")[0] not in ("Item Class: Bows", "Item Class: Bow"):
             return self.error("Skopiuj angielski opis łuku.")
-        if text == self.app.last:
-            return self.app.run(self.app.refresh_overlay)
-        self.app.run(lambda: self.app.record(text))
+        self.app.run(lambda: self.app.copied_bow(text, True))
+
+    def new_session(self):
+        from .sessions import start
+        app = self.app
+        app.session, report = start(app.db, app.snapshot, self.draft, app.saved_config)
+        app.sessions.set(str(app.session))
+        app.last = self.draft
+        app.action.current(0)
+        app.status.set(f"Nowa sesja {app.session}")
+        self.update(report)
 
     def close(self, event=None):
         self.app.overlay = None

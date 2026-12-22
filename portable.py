@@ -21,10 +21,18 @@ def main():
             if sys.argv[1:] == ["--self-test"]:
                 app.restore()
                 app.preview()
+                root.clipboard_get = lambda: ""
                 app.open_overlay()
                 root.update()
                 assert app.overlay.win.winfo_viewable()
                 assert "Dextral" in app.overlay.action.cget("text")
+                sample = (folder / "heavy-bow-65.txt").read_text(encoding="utf-8")
+                root.clipboard_get = lambda: sample.replace("\n", "\r\n")
+                app.poll()
+                assert "Heavy Bow" in app.overlay.header.cget("text")
+                assert "82" in app.overlay.stats.cget("text")
+                assert app.overlay.save.cget("text") == "Nowa sesja"
+                assert "Fanatic Bow" in app.last
                 app.overlay.close()
                 root.update_idletasks()
                 root.destroy()

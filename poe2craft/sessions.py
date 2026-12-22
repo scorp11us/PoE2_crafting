@@ -204,6 +204,11 @@ def _balance(db, session, report, config):
     return report
 
 
+def preview_observation(db, session, snapshot, text, config):
+    """Apply the existing ledger without recording an unconfirmed copy."""
+    return _balance(db, session, _current(db, snapshot, text, config), config)
+
+
 def resume(db, session):
     row = db.execute("SELECT * FROM craft_sessions WHERE id=?", (session,)).fetchone()
     if not row:
