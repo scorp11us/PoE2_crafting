@@ -17,8 +17,8 @@ def check(root, db, catalog, settings):
     root.deiconify()
     root.update()
     assert root.winfo_viewable() and ui.title["text"] == "Heavy Bow"
-    assert "69 pDPS" in ui.details.get(0)
-    assert "Mark Skills" in ui.details.get(1)
+    assert "69 pDPS" in ui.details.get("1.0", "1.end")
+    assert "Mark Skills" in ui.details.get("2.0", "2.end")
     ui.mod.current(next(i for i, rs in enumerate(ui.options.values()) if rs[0]["group_id"] == "AdditionalArrows"))
     ui.tiers()
     ui.tier.current(1)
@@ -30,6 +30,13 @@ def check(root, db, catalog, settings):
     ui.poll()
     ui.job.result(timeout=30)
     ui.poll()
+    assert "Chance" in ui.hint["text"]
+    ui.language.current(1)
+    ui.change_language()
+    ui.job.result(timeout=30)
+    ui.poll()
+    assert ui.preference.read_text() == "Polski"
+    assert ui.tier.current() == 1
     assert "Szansa" in ui.hint["text"], ui.hint["text"]
     ui.targets.selection_set(0)
     ui.remove()
@@ -45,7 +52,7 @@ def main():
     testing = sys.argv[1:] == ["--self-test"]
     try:
         if not catalog.is_file():
-            raise FileNotFoundError("Brak katalogu łuków.")
+            raise FileNotFoundError("Bow catalog not found.")
         with open_catalog(catalog) as db:
             if testing:
                 with tempfile.TemporaryDirectory() as tmp:

@@ -21,11 +21,11 @@ def clipboard_bow(value):
     return text if text.partition("\n")[0] in ("Item Class: Bows", "Item Class: Bow") else ""
 
 
-def describe(item):
+def describe(item, english=False):
     weapon = item["weapon"]
     stats = []
     for key, suffix in (("physical_dps", " pDPS"), ("critical_hit_percent", "% crit"),
-                        ("attacks_per_second", " ataku/s")):
+                        ("attacks_per_second", " APS" if english else " ataku/s")):
         if weapon.get(key) is not None:
             stats.append(f"{weapon[key]:g}{suffix}")
     lines = ["  ·  ".join(stats)] if stats else []
@@ -34,7 +34,7 @@ def describe(item):
         match = entry["matches"]
         tag = f"T{match[0]['tier']}" if len(match) == 1 else "?"
         lines.append(f"{tag}  ·  {entry['input']['text']}")
-    return "\n".join(lines) or "Brak opisanych modyfikatorów"
+    return "\n".join(lines) or ("No modifiers listed" if english else "Brak opisanych modyfikatorów")
 
 
 def calculate(path, snapshot, text, goals):
@@ -42,23 +42,31 @@ def calculate(path, snapshot, text, goals):
         return advise(db, snapshot, text, goals, adaptive=True)
 
 
-def recommendation(report):
+def recommendation(report, english=False):
+    def tr(en, pl):
+        return en if english else pl
+
     if report["status"] == "complete":
-        return "Cel osiągnięty", "Wszystkie wybrane mody są na łuku."
+        return tr("Goal reached", "Cel osiągnięty"), tr("All selected modifiers are present.", "Wszystkie wybrane mody są na łuku.")
     minimum = report.get("minimum_ilvl")
     if minimum is None:
-        return "Sprzeczne cele", "Te mody nie mogą wystąpić razem."
+        return tr("Conflicting goals", "Sprzeczne cele"), tr("These modifiers cannot roll together.", "Te mody nie mogą wystąpić razem.")
     if minimum > report["item"]["item_level"]:
-        return f"Wymagany iLvl {minimum}", "Wybierz słabszy tier lub inny łuk."
+        return tr(f"Requires iLvl {minimum}", f"Wymagany iLvl {minimum}"), tr("Choose a lower tier or another bow.", "Wybierz słabszy tier lub inny łuk.")
     plan = report.get("adaptive", {})
     if not plan.get("first") or "unavailable" in plan:
-        return "Brak dostępnej ścieżki", "Sprawdź zajęte miejsca i wybrane cele."
-    return label(plan["first"]), "Szansa na cały cel  ≈ " + _chance(plan["probability"], 3)
+        return tr("No available route", "Brak dostępnej ścieżki"), tr("Check occupied slots and selected goals.", "Sprawdź zajęte miejsca i wybrane cele.")
+    return label(plan["first"]), tr("Chance to meet all goals  ≈ ", "Szansa na cały cel  ≈ ") + _chance(plan["probability"], 3)
 
 
 class QuickBow:
     def __init__(self, root, db, catalog, settings):
         self.root, self.db, self.catalog, self.settings = root, db, catalog, settings
+        self.preference = settings.with_name("language.txt")
+        try:
+            self.english = self.preference.read_text(encoding="utf-8").strip() != "Polski"
+        except OSError:
+            self.english = True
         self.snapshot = snapshot_info(db, None)["id"]
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.job = None
@@ -79,7 +87,7 @@ class QuickBow:
                     self.names = {r["mod_id"]: r["name"] for r in normal_pool(db, self.snapshot, base[0], 100)}
         except (OSError, ValueError):
             pass
-        root.title("PoE2  ·  Łuki")
+
         root.attributes("-topmost", True)
         root.configure(bg=BG)
         root.resizable(False, False)
@@ -95,9 +103,9 @@ class QuickBow:
         body = tk.Frame(root, bg=BG, padx=14, pady=10)
         body.pack(fill="both", expand=True)
 
-        def line(parent, text="", color=TEXT, size=9, bold=False):
+        def line(parent, text="", color=TEXT, size=10, bold=False):
             w = tk.Label(parent, text=text, bg=parent["bg"], fg=color, anchor="w", justify="left",
-                         font=("Segoe UI", size, "bold" if bold else "normal"), wraplength="270p")
+                         font=("Segoe UI", size, "bold" if bold else "normal"), wraplength="305p")
             w.pack(fill="x")
             return w
 
@@ -108,7 +116,7 @@ class QuickBow:
 
         def button(parent, title, action):
             w = tk.Button(parent, text=title, command=action, bg=CARD, fg=GOLD, bd=0, padx=9, pady=4,
-                          cursor="hand2", font=("Segoe UI", 9, "bold"), activebackground=GOLD,
+                          cursor="hand2", font=("Segoe UI", 10, "bold"), activebackground=GOLD,
                           activeforeground=BG)
             w.pack(side="right", padx=(4, 0))
             return w
@@ -117,7 +125,7 @@ class QuickBow:
             frame = tk.Frame(parent, bg=CARD)
             frame.pack(fill="both", expand=True, pady=3)
             scroll = ttk.Scrollbar(frame)
-            widget = tk.Listbox(frame, height=count, width=48, font=("Segoe UI", 9),
+            widget = tk.Listbox(frame, height=count, width=49, font=("Segoe UI", 10),
                                 bg=CARD, fg=TEXT, bd=0, highlightthickness=0, exportselection=False,
                                 selectbackground="#315061", selectforeground=TEXT, yscrollcommand=scroll.set)
             scroll.config(command=widget.yview)
@@ -127,20 +135,29 @@ class QuickBow:
             return widget
 
         bar = row()
+        self.language = ttk.Combobox(bar, state="readonly", width=9, values=("English", "Polski"))
+        self.language.current(0 if self.english else 1)
+        self.language.pack(side="right", padx=(8, 0))
+        self.language.bind("<<ComboboxSelected>>", self.change_language)
         self.toggle = button(bar, "●  Ctrl+C", self.pause)
         self.active = True
-        line(bar, "POE 2    /    ŁUKI", GOLD, 10, True)
-        self.title = line(body, "Skopiuj łuk w grze", TEXT, 14, True)
-        self.meta = line(body, "Najedź na łuk i naciśnij Ctrl+C.", MUTED)
-        self.details = box(body, 4)
-        card = tk.Frame(body, bg=CARD, padx=10, pady=7)
+        self.brand = line(bar, "", GOLD, 10, True)
+        self.title = line(body, "", TEXT, 15, True)
+        self.meta = line(body, "", MUTED)
+        self.details = tk.Text(body, height=5, width=45, wrap="word", bg=CARD, fg=TEXT,
+                               bd=0, highlightthickness=0, padx=9, pady=5, spacing1=2,
+                               font=("Segoe UI", 10), state="disabled", takefocus=False)
+        self.details.tag_configure("stats", foreground=GOLD, font=("Segoe UI", 10, "bold"))
+        self.details.pack(fill="x", pady=(6, 0))
+        card = tk.Frame(body, bg="#16302f", padx=10, pady=7, highlightthickness=1,
+                        highlightbackground="#29524e")
         card.pack(fill="x", pady=6)
-        line(card, "NASTĘPNY RUCH", MUTED, 8, True)
-        self.next = line(card, "Wybierz cel", MINT, 11, True)
-        self.hint = line(card, "Podgląd bez zapisu historii", TEXT)
+        self.step = line(card, "", MUTED, 9, True)
+        self.next = line(card, "", MINT, 12, True)
+        self.hint = line(card, "", TEXT)
         bar = row()
-        button(bar, "Usuń", self.remove)
-        self.count = line(bar, "CELE", GOLD, 10, True)
+        self.delete_button = button(bar, "", self.remove)
+        self.count = line(bar, "", GOLD, 10, True)
         self.targets = box(body, 3)
         self.targets.bind("<Delete>", lambda e: self.remove())
         self.targets.bind("<<ListboxSelect>>", self.edit)
@@ -150,18 +167,46 @@ class QuickBow:
         self.mod.bind("<<ComboboxSelected>>", self.tiers)
         self.mod.bind("<Return>", lambda e: self.add())
         bar = row()
-        button(bar, "+  Dodaj / zmień", self.add)
-        self.tier = ttk.Combobox(bar, state="readonly", width=20, height=10)
+        self.add_button = button(bar, "", self.add)
+        self.tier = ttk.Combobox(bar, state="readonly", width=24, height=10)
         self.tier.pack(side="left")
-        self.note = line(body, "P = prefiks   ·   S = sufiks   ·   Ctrl+C odświeża łuk", MUTED, 8)
-        self.render()
+        self.note = line(body, "", MUTED, 9)
+        self.refresh_language()
         root.update_idletasks()
         root.geometry(f"+{max(0, root.winfo_screenwidth()-root.winfo_reqwidth()-40)}+60")
         self.poll()
 
+    def tr(self, en, pl):
+        return en if self.english else pl
+
+    def change_language(self, event=None):
+        self.english = self.language.get() == "English"
+        self.refresh_language()
+        try:
+            self.preference.parent.mkdir(parents=True, exist_ok=True)
+            self.preference.write_text(self.language.get(), encoding="utf-8")
+        except OSError:
+            self.note.config(text=self.tr("Language not saved.", "Nie zapisano języka."))
+
+    def refresh_language(self):
+        self.root.title(self.tr("PoE2  ·  Bows", "PoE2  ·  Łuki"))
+        self.brand.config(text=self.tr("POE 2    /    BOWS", "POE 2    /    ŁUKI"))
+        self.step.config(text=self.tr("NEXT STEP", "NASTĘPNY RUCH"))
+        self.delete_button.config(text=self.tr("Remove", "Usuń"))
+        self.add_button.config(text=self.tr("+  Add / update", "+  Dodaj / zmień"))
+        self.toggle.config(text="●  Ctrl+C" if self.active else self.tr("▷  Resume", "▷  Wznów"))
+        self.note.config(text=self.tr("P = prefix   ·   S = suffix   ·   Ctrl+C updates the bow",
+                                      "P = prefiks   ·   S = sufiks   ·   Ctrl+C odświeża łuk"))
+        if self.text:
+            self.load(self.text)
+        else:
+            self.title.config(text=self.tr("Copy a bow in game", "Skopiuj łuk w grze"))
+            self.meta.config(text=self.tr("Hover over a bow and press Ctrl+C.", "Najedź na łuk i naciśnij Ctrl+C."))
+            self.recalculate()
+
     def pause(self):
         self.active = not self.active
-        self.toggle.config(text="●  Ctrl+C" if self.active else "▷  Wznów", fg=MINT if self.active else GOLD)
+        self.toggle.config(text="●  Ctrl+C" if self.active else self.tr("▷  Resume", "▷  Wznów"), fg=MINT if self.active else GOLD)
         self.seen = ""
 
     def poll(self):
@@ -179,28 +224,34 @@ class QuickBow:
             try:
                 report = job.result()
                 self.render(report["goals"])
-                self.result(*recommendation(report))
+                self.result(*recommendation(report, self.english))
             except (ValueError, sqlite3.Error) as exc:
-                self.result("Nie można ocenić planu", str(exc)[:120])
+                self.result(self.tr("Unable to evaluate plan", "Nie można ocenić planu"), str(exc)[:120])
 
     def load(self, text):
         self.text = text
-        self.details.delete(0, "end")
+        self.details.configure(state="normal")
+        self.details.delete("1.0", "end")
+        self.details.configure(state="disabled")
         try:
             self.item = analyze_item(self.db, self.snapshot, text)
         except (ValueError, sqlite3.Error) as exc:
             self.item = None
-            self.title.config(text="Nie rozpoznano łuku")
+            self.title.config(text=self.tr("Bow not recognized", "Nie rozpoznano łuku"))
             self.meta.config(text=str(exc)[:100])
             self.recalculate()
             return
         item = self.item
         self.title.config(text=item["base"])
-        self.note.config(text="P = prefiks   ·   S = sufiks   ·   Ctrl+C odświeża łuk")
+        counts = item["matched_counts"]
+        prefix, suffix = self.tr(("Prefixes", "Suffixes"), ("Prefiksy", "Sufiksy"))
         self.meta.config(text=f"{item['rarity'].title()}    /    iLvl {item['item_level']}    /    "
-                         f"Prefiksy {item['matched_counts']['prefix']}   ·   Sufiksy {item['matched_counts']['suffix']}")
-        for line in describe(item).splitlines():
-            self.details.insert("end", "  " + line)
+                         f"{prefix} {counts['prefix']}   ·   {suffix} {counts['suffix']}")
+        self.details.configure(state="normal")
+        self.details.insert("end", describe(item, self.english))
+        if item["weapon"].get("physical_dps") is not None:
+            self.details.tag_add("stats", "1.0", "1.end")
+        self.details.configure(state="disabled")
         selected = self.keys[self.mod.current()] if self.mod.current() >= 0 else None
         tier = self.numbers[self.tier.current()] if self.tier.current() >= 0 else None
         rows = normal_pool(self.db, self.snapshot, item["base_id"], 2**63 - 1)
@@ -222,7 +273,7 @@ class QuickBow:
         rows = self.options[self.keys[self.mod.current()]]
         levels = {r["tier"]: r["min_item_level"] for r in rows}
         self.numbers = [None, *sorted(levels)]
-        self.tier.config(values=["Dowolny tier"] + [f"T{n} lub lepszy · iLvl {levels[n]}" for n in self.numbers[1:]])
+        self.tier.config(values=[self.tr("Any tier", "Dowolny tier")] + [f"T{n} {self.tr('or better', 'lub lepszy')} · iLvl {levels[n]}" for n in self.numbers[1:]])
         self.tier.current(0)
 
     def edit(self, event):
@@ -236,7 +287,7 @@ class QuickBow:
 
     def add(self):
         if not self.item or self.mod.current() < 0:
-            return self.result("Najpierw skopiuj łuk", "Ctrl+C nad przedmiotem w grze")
+            return self.result(self.tr("Copy a bow first", "Najpierw skopiuj łuk"), self.tr("Hover over the item and press Ctrl+C", "Ctrl+C nad przedmiotem w grze"))
         key = self.keys[self.mod.current()]
         goal = {"mod": key}
         if self.tier.current() > 0:
@@ -247,7 +298,7 @@ class QuickBow:
                 break
         else:
             if len(self.goals) >= 8:
-                return self.note.config(text="Maksymalnie 8 celów.")
+                return self.note.config(text=self.tr("Choose up to 8 goals.", "Maksymalnie 8 celów."))
             self.goals.append(goal)
         self.save()
 
@@ -261,17 +312,18 @@ class QuickBow:
             self.settings.parent.mkdir(parents=True, exist_ok=True)
             self.settings.write_text(json.dumps(self.goals), encoding="utf-8")
         except OSError:
-            self.note.config(text="Nie udało się zapisać celów na dysku.")
+            self.note.config(text=self.tr("Could not save your goals.", "Nie udało się zapisać celów na dysku."))
         self.recalculate()
 
     def render(self, checked=()):
         self.targets.delete(0, "end")
-        self.count.config(text=f"CELE    {sum(g['met'] for g in checked)} / {len(self.goals)}" if checked
-                          else f"CELE    {len(self.goals)}")
+        heading = self.tr("GOALS", "CELE")
+        self.count.config(text=f"{heading}    {sum(g['met'] for g in checked)} / {len(self.goals)}" if checked
+                          else f"{heading}    {len(self.goals)}")
         for i, goal in enumerate(self.goals):
             key = goal["mod"]
             name = self.options[key][0]["name"] if key in self.options else self.names.get(key, key)
-            tier = f"T{goal['tier']}" if "tier" in goal else "Każdy"
+            tier = f"T{goal['tier']}" if "tier" in goal else self.tr("Any", "Każdy")
             met = checked and checked[i]["met"]
             self.targets.insert("end", f"  {'✓' if met else '○'}   {tier}   {name}")
             if met:
@@ -287,11 +339,11 @@ class QuickBow:
             self.job = None
         self.render()
         if not self.item:
-            self.result("Czekam na łuk", "Skopiuj angielski opis przedmiotu.")
+            self.result(self.tr("Waiting for a bow", "Czekam na łuk"), self.tr("Copy an English item description.", "Skopiuj angielski opis przedmiotu."))
         elif not self.goals:
-            self.result("Wybierz cel", "Wskaż mod i tier poniżej, następnie kliknij Dodaj.")
+            self.result(self.tr("Choose a goal", "Wybierz cel"), self.tr("Select a modifier and tier, then click Add.", "Wskaż mod i tier poniżej, następnie kliknij Dodaj."))
         else:
-            self.result("Obliczam…", "Szacunek na podstawie lokalnego katalogu")
+            self.result(self.tr("Calculating…", "Obliczam…"), self.tr("Estimate based on the local catalog", "Szacunek na podstawie lokalnego katalogu"))
             self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals))
 
     def close(self):
