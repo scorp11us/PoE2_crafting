@@ -7,3 +7,9 @@ Nakładka zapisuje pełne opisy rozpoznanych łuków, cele i podpowiedzi w pliku
 Kopiuj łuk przed pierwszą operacją i po każdej kolejnej. Sprawdź licznik. Ctrl+C w nagłówku wstrzymuje odczyt i zapis. Szanse są szacunkowe.
 Źródło katalogu offline: https://github.com/YacineBedd/PoE-Craft
 W prawym górnym rogu wybierz Polski lub English. Aplikacja zapamięta wybór.
+
+Porównanie kosztów dla łuku Rare
+Po skopiowaniu łuku kliknij Ceny. Wpisz cenę nowej bazy Normal oraz ceny walut w Ex za sztukę.
+Baza może kosztować 0. Alchemy i esencje są opcjonalne. Ceny wpisujesz ręcznie.
+Kliknij Zapisz i porównaj. Cena bazy dotyczy jej typu i iLvl, a ceny walut są wspólne.
+Średni przyszły koszt uwzględnia kolejne próby od nowa po porażce. Naprawa obejmuje do dwóch ruchów na porównanie.

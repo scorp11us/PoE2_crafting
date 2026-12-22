@@ -1,0 +1,74 @@
+import os
+from pathlib import Path
+import unittest
+
+from poe2craft.advisor import advise
+from poe2craft.database import open_catalog
+from poe2craft.economy import compare, parse_prices, base_key
+from poe2craft.prices_ui import price_set
+from poe2craft.reference import import_reference
+
+PRICES = dict(base=0, transmute="0,02", augment="0.05", regal="0.2", chaos=1, annul=2, alchemy="0.15")
+BOW = """Item Class: Bows
+Rarity: Rare
+Greatbow
+--------
+Item Level: 60
+--------
+{ Suffix Modifier (Tier: 3) }
++20 to Accuracy Rating
+5% increased Light Radius
+{ Suffix Modifier (Tier: 1) }
+18% increased Attack Speed
+{ Suffix Modifier (Tier: 3) }
+Leeches 7.85% of Physical Damage as Life"""
+GOALS = [{"mod": "IncreaseSocketedGemLevel", "tier": 3}]
+
+
+class Prices(unittest.TestCase):
+    def test_validate(self):
+        self.assertEqual(parse_prices(PRICES)["transmute"], "0.02")
+        for value in ("", "nan", "-1", "0"):
+            with self.assertRaises(ValueError):
+                parse_prices(dict(PRICES, chaos=value))
+
+    def test_scope(self):
+        item = dict(base_id="a", item_level=60)
+        book = dict(rates={}, bases={base_key(item): "0"})
+        self.assertEqual(price_set(book, item)["base"], "0")
+        self.assertIsNone(price_set(book, dict(item, item_level=61)))
+        self.assertIsNone(price_set(book, dict(item, base_id="b")))
+
+
+@unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT")
+class Economics(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.db = cls.enterClassContext(open_catalog(":memory:"))
+        cls.sid = import_reference(cls.db, Path(os.environ["POE_CRAFT_OUT"]), bow_profile="1.0")
+
+    def evaluate(self, text=BOW, **changes):
+        report = advise(self.db, self.sid, text, GOALS, adaptive=True, overlay_options=True)
+        return compare(self.db, self.sid, text, GOALS, report, dict(PRICES, **changes))
+
+    def test_restart_or_repair(self):
+        cheap = self.evaluate()
+        self.assertEqual(cheap["best"]["kind"], "restart")
+        expensive = self.evaluate(base=20, chaos="0.01")
+        self.assertEqual(expensive["best"]["first"], "chaos")
+        baseline = next(o["cost"] for o in expensive["choices"] if o["kind"] == "restart")
+        for option in expensive["repairs"]:
+            self.assertAlmostEqual(option["expected_cost"],
+                                   option["repair_spend"] + (1 - option["repair_success"]) * baseline)
+        self.assertGreater(expensive["savings"], 0)
+
+    def test_continue_and_alchemy(self):
+        open_bow = BOW.rsplit("{ Suffix", 1)[0]
+        best = self.evaluate(open_bow, base=100, chaos=100, annul=100)
+        self.assertEqual(best["best"]["kind"], "continue")
+        self.assertEqual(self.evaluate(alchemy="0.0001")["restart_plan"], ["alchemy"])
+
+    def test_essence(self):
+        high = BOW.replace("Level: 60", "Level: 82")
+        result = self.evaluate(high, perfect_abrasion="0.01", base=20)
+        self.assertIn("perfect_abrasion", [r["first"] for r in result["repairs"]])

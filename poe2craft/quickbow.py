@@ -6,6 +6,8 @@ from tkinter import ttk
 from concurrent.futures import ThreadPoolExecutor
 
 from .advisor import advise
+from .economy import compare
+from .prices_ui import editor, price_set, read_prices
 from .craftlog import CraftLog, clipboard_sequence, decision
 from .analysis import analyze_item
 from .catalog import normal_pool, snapshot_info
@@ -38,9 +40,12 @@ def describe(item, english=False):
     return "\n".join(lines) or ("No modifiers listed" if english else "Brak opisanych modyfikatorów")
 
 
-def calculate(path, snapshot, text, goals):
+def calculate(path, snapshot, text, goals, prices=None):
     with open_catalog(path) as db:
-        return advise(db, snapshot, text, goals, adaptive=True, overlay_options=True)
+        report = advise(db, snapshot, text, goals, adaptive=True, overlay_options=True)
+        if prices:
+            report["economy"] = compare(db, snapshot, text, goals, report, prices)
+        return report
 
 
 def recommendation(report, english=False):
@@ -54,6 +59,35 @@ def recommendation(report, english=False):
         return tr("Conflicting goals", "Sprzeczne cele"), tr("These modifiers cannot roll together.", "Te mody nie mogą wystąpić razem.")
     if minimum > report["item"]["item_level"]:
         return tr(f"Requires iLvl {minimum}", f"Wymagany iLvl {minimum}"), tr("Choose a lower tier or another bow.", "Wybierz słabszy tier lub inny łuk.")
+    economy = report.get("economy")
+    if economy and not economy.get("unavailable"):
+        names = {"restart": tr("New base", "Nowa baza"), "repair": tr("Repair", "Naprawa"),
+                 "continue": tr("Continue", "Kontynuuj")}
+        best = economy["best"]
+        action = best["first"]
+        if action == "restart":
+            action = economy["restart_plan"][0]
+        title = names[best["kind"]] + "  ·  " + label(action)
+        costs = "   /   ".join(f"{names[o['kind']]} {o['cost']:.2f}" for o in economy["choices"])
+        lines = [tr("Expected Ex to finish", "Średni koszt do celu w Ex"), costs]
+        if economy["savings"] < 0.005:
+            lines.append(tr("Near tie", "Zbliżony koszt"))
+        else:
+            lines.append(tr("Expected saving", "Szacowana oszczędność") + f" ≈ {economy['savings']:.2f} Ex")
+        if best["kind"] == "repair":
+            lines.append(tr("Up to 2 moves, then restart", "Do 2 ruchów, potem nowa baza")
+                         + "  ·  " + _chance(best["chance"], 2))
+            if best["risk"]:
+                lines.append(tr("First roll risk to a goal", "Ryzyko utraty celu w 1. ruchu")
+                             + " ≈ " + _chance(best["risk"], 2))
+            else:
+                lines.append(tr("Removes a modifier. Copy after each roll.", "Usuwa mod. Kopiuj po każdym ruchu."))
+        elif best["kind"] == "restart":
+            lines.append(tr("Same type and iLvl. Keep the old bow.", "Ten sam typ i iLvl. Zachowaj stary łuk."))
+            lines.append(" → ".join(label(code) for code in economy["restart_plan"]))
+        else:
+            lines.append(tr("Current attempt", "Obecna próba") + " ≈ " + _chance(best["chance"], 2))
+        return title, "\n".join(lines)
     plan = report.get("adaptive", {})
     missing = [i for i, g in enumerate(report["goals"]) if not g["met"] and g["priority"] == "required"]
     if not plan.get("first") or "unavailable" in plan:
@@ -96,6 +130,8 @@ class QuickBow:
     def __init__(self, root, db, catalog, settings, *, history_dir, sequence=clipboard_sequence):
         self.root, self.db, self.catalog, self.settings = root, db, catalog, settings
         self.preference = settings.with_name("language.txt")
+        self.price_path = settings.with_name("prices.json")
+        self.book = read_prices(self.price_path)
         try:
             self.english = self.preference.read_text(encoding="utf-8").strip() != "Polski"
         except OSError:
@@ -197,6 +233,7 @@ class QuickBow:
         self.hint = line(card, "", TEXT)
         bar = row()
         self.delete_button = button(bar, "", self.remove)
+        self.price_button = button(bar, "", lambda: editor(self))
         self.count = line(bar, "", GOLD, 10, True)
         self.targets = box(body, 3)
         self.targets.bind("<Delete>", lambda e: self.remove())
@@ -245,6 +282,7 @@ class QuickBow:
         self.brand.config(text=self.tr("POE 2    /    BOWS", "POE 2    /    ŁUKI"))
         self.step.config(text=self.tr("NEXT STEP", "NASTĘPNY RUCH"))
         self.delete_button.config(text=self.tr("Remove", "Usuń"))
+        self.price_button.config(text=self.tr("Prices", "Ceny"))
         self.add_button.config(text=self.tr("+  Add / update", "+  Dodaj / zmień"))
         self.toggle.config(text="●  Ctrl+C" if self.active else self.tr("▷  Resume", "▷  Wznów"))
         self.note.config(text=self.tr("P = prefix   ·   S = suffix   ·   Ctrl+C updates the bow",
@@ -411,6 +449,11 @@ class QuickBow:
                 self.targets.itemconfig(i, fg=MINT)
 
     def result(self, title, hint, report=None):
+        econ = report.get("economy") if report else None
+        self.step.config(text=self.tr("LOWEST EXPECTED COST", "NAJNIŻSZY ŚREDNI KOSZT")
+                         if econ and not econ.get("unavailable") else self.tr("NEXT STEP", "NASTĘPNY RUCH"))
+        if econ and econ.get("unavailable"):
+            hint += self.tr("\nNo comparable priced routes.", "\nBrak wycenionych tras do porównania.")
         self.next.config(text=title)
         self.hint.config(text=hint)
         self.displayed = dict(title=title, hint=hint, goals=list(self.goals),
@@ -435,7 +478,7 @@ class QuickBow:
             self.result(self.tr("Choose a goal", "Wybierz cel"), self.tr("Select a modifier and tier, then click Add.", "Wskaż mod i tier poniżej, następnie kliknij Dodaj."))
         else:
             self.result(self.tr("Calculating…", "Obliczam…"), self.tr("Estimate based on the local catalog", "Szacunek na podstawie lokalnego katalogu"))
-            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals))
+            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals), price_set(self.book, self.item))
 
     def close(self):
         self.worker.shutdown(wait=False, cancel_futures=True)

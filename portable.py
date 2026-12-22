@@ -96,6 +96,20 @@ def check(root, db, catalog, settings):
         ui.job.result(timeout=30)
         ui.poll()
         assert "Chaos Orb" in ui.hint["text"] and "Orb of Annulment" in ui.hint["text"]
+        ui.price_button.invoke()
+        window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+        pane = window.winfo_children()[0]
+        tabs = next(w for w in pane.winfo_children() if w.winfo_class() == "TNotebook")
+        core = tabs.winfo_children()[0]
+        fields = [w for w in core.winfo_children() if w.winfo_class() == "TEntry"]
+        for field, value in zip(fields, ["0", "0,02", "0.05", "0.2", "1", "2", "0.15"], strict=True):
+            field.insert(0, value)
+        pane.winfo_children()[-1].winfo_children()[-1].invoke()
+        ui.job.result(timeout=30)
+        ui.poll()
+        assert "Nowa baza" in ui.next["text"], ui.next["text"]
+        assert ui.displayed["decision"]["economy"]["best"]["kind"] == "restart"
+        assert ui.price_path.is_file()
     ui.close()
 
 
