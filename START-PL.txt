@@ -1,0 +1,10 @@
+﻿PoE2 Crafting | Windows x64 | wersja testowa
+Rozpakuj cały folder w miejscu, w którym możesz zapisywać pliki.
+Uruchom PoE2-Crafting.exe i kliknij Resume dla sesji 1.
+Przykład to Fanatic Bow, poziom 100, cel AdditionalArrows T1.
+Ceny są przykładowe, a szanse szacunkowe. Preview przelicza plan bez zapisu.
+Własny łuk wklej po angielsku z zaawansowanymi opisami lub użyj Create.
+Wybierz modyfikator i tier, kliknij Add, następnie Preview.
+Start session zapisuje nową sesję. Record result zapisuje wynik operacji.
+Nie usuwaj _internal ani poe2.sqlite3. Baza zawiera lokalną historię.
+Źródło katalogu offline: https://github.com/YacineBedd/PoE-Craft

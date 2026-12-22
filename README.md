@@ -182,3 +182,7 @@ python -m unittest discover -v
 ```
 
 The integration tests compare the Flexed Crossbow query with source JSON at four item levels, analyze the sample and compare a seeded simulation with complete enumeration of three-roll paths in the export. Agreement with the current game still requires independent checks.
+
+## Portable Windows build
+
+From the repository root in PowerShell with Python 3.15 x64 including Tk, PyInstaller 6.22.3 and the reference archive above, run `.\build-portable.ps1`. Move the previous output folder first. Extract the entire ZIP in portable-out to a writable folder. Launch PoE2-Crafting.exe and resume session 1 for the Fanatic Bow demo. The executable accepts --self-test to load the demo and calculate a preview without displaying the window. Keep the SQLite file with the executable when moving saved sessions.

@@ -278,3 +278,7 @@ cztery losowania, koszt nowej bazy, dostępne omeny Sinistral i Dextral
 oraz pozostały budżet. Rozkład losowań jest współdzielony w obrębie planu.
 Test Fanatic Bow sprawdza zgodność z sesją po potwierdzeniu restartu.
 Pozostałe omeny pierwszej operacji nadal wymagają ponownej oceny kopii.
+
+Windows portable | Running outside the project directory would miss the catalog.
+Resolve the database next to the executable and package a fresh import with a demo session.
+Verified the extracted EXE from TEMP via --self-test (exit 0).
