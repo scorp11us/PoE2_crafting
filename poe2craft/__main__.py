@@ -173,6 +173,8 @@ def main():
     update_item = commands.add_parser("observe", help="Record a bow and recalculate plans")
     update_item.add_argument("session", type=int)
     update_item.add_argument("file", type=Path)
+    update_item.add_argument("--unchanged-chaos", action="store_true",
+                             help="Count one explicitly confirmed Chaos roll with identical bow text")
     update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS, "restart"])
     material = commands.add_parser("spend", help="Log an additional expense without changing the item")
     material.add_argument("session", type=int)
@@ -220,7 +222,8 @@ def main():
                 print(json.dumps(dict(ledger=ledger(db, args.session), events=session_history(db, args.session)), indent=2))
                 return
             if args.command == "observe":
-                result = observe(db, args.session, args.file.read_text(encoding="utf-8-sig"), args.confirm)
+                result = observe(db, args.session, args.file.read_text(encoding="utf-8-sig"), args.confirm,
+                                 unchanged_chaos=args.unchanged_chaos)
                 print(advisor_summary(result))
                 return
             if args.command == "advise":

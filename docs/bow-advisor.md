@@ -95,4 +95,6 @@ The list omits actions with no path to open or complete, empty eligible pools or
 
 Use **Record result** with the orb and optional omen or **Confirm last** after a clipboard change. Confirmation checks the transition against eligible removals and replacements. An identical item copy cannot establish consumption. A copy without any explicit mods on a rare bow still fails ordinary item validation.
 
+If the entire bow text stayed identical after Chaos, select the exact orb and optional omen and click **Same Chaos roll** once. In the CLI use `python -m poe2craft observe 1 next-bow.txt --confirm chaos --unchanged-chaos`. The app checks whether at least one eligible modifier can return at its original tier. Only the player can confirm that the roll happened. History marks it with `unchanged_chaos` and leaves the removed modifier unspecified.
+
 Source scope — [PoE-Craft extras.json b8aecd3](https://github.com/YacineBedd/PoE-Craft/blob/b8aecd3/scraper/out/extras.json), forces and reqids for Annulment and Erasure reviewed 2026-12-22. No new game patch verification. Uniform selection and replacement weights remain model assumptions.

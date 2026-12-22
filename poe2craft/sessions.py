@@ -95,17 +95,36 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
     return action, status, delta
 
 
-def observe(db, session, text, confirm=None):
+def _unchanged_chaos(db, snapshot, text, confirm):
+    orb, omen = COMBINATIONS.get(confirm, (confirm, None))
+    if orb not in CHAOS:
+        raise ValueError("Select the Chaos Orb used, including any omen")
+    view = preview(db, snapshot, text, orb, OMENS[omen][1] if omen else None)
+    for branch in view["branches"]:
+        selected = branch["selected"]
+        if any((r["mod_id"], r["tier"]) == (selected["mod_id"], selected["tier"])
+               for r in branch["replacement"]):
+            return confirm, "confirmed", dict(added=[], removed=[], effects_changed=False,
+                                              unchanged_chaos=True)
+    raise ValueError("This Chaos Orb cannot restore the same modifier and tier")
+
+
+def observe(db, session, text, confirm=None, *, unchanged_chaos=False):
     row = db.execute("SELECT * FROM craft_sessions WHERE id=?", (session,)).fetchone()
     if not row:
         raise ValueError("Unknown session")
     snapshot = row["snapshot"]
     previous = history(db, session)[-1]
-    old = analyze_item(db, snapshot, previous["item_text"])
     config = json.loads(row["config"])
     report = _current(db, snapshot, text, config)
-    new = report["item"]
-    action, status, delta = _transition(db, snapshot, previous["item_text"], old, new, confirm, session=session)
+    if unchanged_chaos:
+        if text.strip() != previous["item_text"].strip():
+            raise ValueError("Bow text changed. Use Record result instead")
+        action, status, delta = _unchanged_chaos(db, snapshot, text, confirm)
+    else:
+        old = analyze_item(db, snapshot, previous["item_text"])
+        action, status, delta = _transition(db, snapshot, previous["item_text"], old,
+                                            report["item"], confirm, session=session)
     with db:
         db.execute("INSERT INTO craft_events(session,step,item_text,action,status,delta) "
                    "VALUES (?,?,?,?,?,?)", (session, previous["step"] + 1, text,

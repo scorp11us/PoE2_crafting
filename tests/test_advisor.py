@@ -209,6 +209,36 @@ class BowTests(unittest.TestCase):
         self.assertIn("unavailable", self.plan(bow("Rare", "Damage 2 (fractured)\nSpeed"), **config)["adaptive"])
         self.assertAlmostEqual(self.plan(item, budget=1, **config)["adaptive"]["probability"], 1/3)
 
+    def test_identical_chaos_requires_explicit_possible_roll(self):
+        text = bow("Rare", "Damage 2\nSpeed")
+        config = dict(self.config, budget=5, rates=dict(chaos=1, dextral_erasure="0.5"), adaptive=True)
+        session, _ = start(self.db, self.snapshot, text, config)
+        for action in (None, "chaos"):
+            with self.assertRaisesRegex(ValueError, "No change"):
+                observe(self.db, session, text, action)
+        for action in (None, "exalt", "greater_chaos+sinistral_erasure"):
+            with self.assertRaises(ValueError):
+                observe(self.db, session, text, action, unchanged_chaos=True)
+        with self.assertRaisesRegex(ValueError, "text changed"):
+            observe(self.db, session, bow("Rare", "Damage 3\nSpeed"), "chaos", unchanged_chaos=True)
+        self.assertEqual(len(history(self.db, session)), 1)
+        result = observe(self.db, session, text, "chaos+dextral_erasure", unchanged_chaos=True)
+        self.assertTrue(history(self.db, session)[-1]["delta"]["unchanged_chaos"])
+        self.assertEqual(result["ledger"]["confirmed"], {"chaos": 1, "dextral_erasure": 1})
+        self.assertEqual(result["ledger"]["remaining"], 3.5)
+        self.assertEqual(result["adaptive"]["repairs_left"], 1)
+        observe(self.db, session, text, "chaos", unchanged_chaos=True)
+        saved = resume(self.db, session)[2]
+        self.assertEqual(saved["ledger"]["remaining"], 2.5)
+        self.assertIn("unavailable", saved["adaptive"])
+
+    def test_identical_chaos_cannot_target_fracture(self):
+        text = bow("Rare", "Damage 2 (fractured)\nSpeed")
+        session, _ = start(self.db, self.snapshot, text, self.config)
+        with self.assertRaisesRegex(ValueError, "No eligible"):
+            observe(self.db, session, text, "chaos+sinistral_erasure", unchanged_chaos=True)
+        self.assertEqual(len(history(self.db, session)), 1)
+
     def test_adaptive_two_removal_limit(self):
         config = dict(self.config, budget=5, rates=dict(chaos=1), adaptive=True)
         session, _ = start(self.db, self.snapshot, bow("Rare", "Damage 2\nSpeed"), config)
@@ -390,6 +420,12 @@ class BowTests(unittest.TestCase):
         self.assertTrue(ui.adaptive.get())
         self.assertEqual(ui.fields["Fresh"].get(), "0.5")
         self.assertIn("Required goals met", ui.output.get("1.0", "end"))
+        ui.replace(bow("Rare", "Damage 2\nSpeed"))
+        ui.begin()
+        ui.action.set("chaos")
+        ui.record(unchanged_chaos=True)
+        self.assertEqual(ui.action.get(), "Infer")
+        self.assertEqual(history(self.db, ui.session)[-1]["action"], "chaos")
 
 
 @unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT to the reference export")

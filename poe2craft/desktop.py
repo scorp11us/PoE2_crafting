@@ -148,8 +148,11 @@ class Workbench:
         ttk.Checkbutton(bar, text="On top", variable=self.pin,
                         command=lambda: root.attributes("-topmost", self.pin.get())).pack(side="left")
         self.watch = tk.BooleanVar()
-        ttk.Checkbutton(panel, text="Monitor clipboard during active session",
-                        variable=self.watch).pack(anchor="w")
+        bar = ttk.Frame(panel)
+        bar.pack(fill="x")
+        ttk.Checkbutton(bar, text="Monitor clipboard during active session",
+                        variable=self.watch).pack(side="left")
+        button(bar, "Same Chaos roll", lambda: self.record(unchanged_chaos=True))
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=5)
         self.sessions = ttk.Combobox(bar, width=9, state="readonly", postcommand=self.refresh)
@@ -347,12 +350,12 @@ class Workbench:
         self.show(summary(result))
         self.status.set(f"Session {self.session} started. Goals and prices fixed until next start.")
 
-    def record(self, copied=None):
+    def record(self, copied=None, *, unchanged_chaos=False):
         if not self.session:
             raise ValueError("Start a session first")
         text = copied or self.text.get("1.0", "end-1c")
         confirm = None if copied or self.action.get() == "Infer" else self.action.get()
-        result = observe(self.db, self.session, text, confirm)
+        result = observe(self.db, self.session, text, confirm, unchanged_chaos=unchanged_chaos)
         self.last = text
         self.action.current(0)
         self.replace(text)

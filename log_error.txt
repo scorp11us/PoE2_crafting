@@ -208,3 +208,9 @@ Dla Normal Dualstring Bow iLvl 82 z celem Attack Speed T2, budżetem
 około 37 sekund. Samo grupowanie budżetów nie wystarczyło. Po połączeniu
 równoważnych stanów modów czas spadł do około 11 sekund przy identycznym
 wyniku modelu. Duże porównania mogą nadal powodować oczekiwanie w oknie.
+
+2026-12-22 | PLAN-024 | ROZWIĄZANE RĘCZNIE | Identyczny wynik Chaos Orb
+Schowek nie odróżnia ponownej kopii od identycznego wyniku losowania.
+Po użyciu orba wybierz wariant i ewentualny omen, kliknij raz Same Chaos roll.
+Program sprawdza możliwość powrotu tego samego moda i tieru, zapisuje
+zużycie i przelicza plan. Samo kopiowanie nie obciąża budżetu.
