@@ -294,7 +294,8 @@ def update_adaptive(db, report, config, prices, remaining):
                     if r["mod_id"] in prices or r["mod_id"] in active)
     report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
                                    prices, remaining, left, omens=omens, repairs=repairs, openings=openings,
-                                   fresh=None if fresh is None else _amount(fresh))
+                                   fresh=None if fresh is None else _amount(fresh),
+                                   alchemy_omens=tuple(o for o in enabled if OMENS[o][0] == "alchemy"))
 
 
 def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",
@@ -368,7 +369,8 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         result["warnings"].append(f"Comparing up to {limit} per plan. Recheck after each roll.")
     if OPENING_OMENS.intersection(enabled_omens) or "alchemy" in prices:
         result["warnings"].append("Alchemy and first-action omens require Adaptive plan and rates. "
-                                  "Compared only for the current copy. Recalculate after each roll.")
+                                  "Alchemy is also considered immediately after restart. "
+                                  "Recalculate after each roll.")
     if essences:
         result["warnings"].append("Essence guarantees refer to the modeled tier only. Check in-game eligibility.")
     if any(key in REPLACEMENTS for g in goals for key in g["ids"]):

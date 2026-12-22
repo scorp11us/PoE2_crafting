@@ -271,3 +271,10 @@ Podgląd podaje zakres. Sesja rozlicza potwierdzoną zmianę implicitu.
 Planer porównuje Alchemy i 7 dodatkowych omenów na aktualnej kopii łuku.
 Liczy wspólne wyniki losowań, ale nie przewiduje użycia tych operacji
 w dalszych krokach. Po wklejeniu kolejnej kopii ocenia je ponownie.
+
+2026-12-22 | PLAN-033 | CZĘŚCIOWO ROZWIĄZANE | Alchemy po zakupie bazy
+Planer pomijał Alchemy bezpośrednio po restarcie. Uwzględnia teraz
+cztery losowania, koszt nowej bazy, dostępne omeny Sinistral i Dextral
+oraz pozostały budżet. Rozkład losowań jest współdzielony w obrębie planu.
+Test Fanatic Bow sprawdza zgodność z sesją po potwierdzeniu restartu.
+Pozostałe omeny pierwszej operacji nadal wymagają ponownej oceny kopii.

@@ -52,6 +52,35 @@ class OpeningTests(unittest.TestCase):
         report = advise(self.db, self.snapshot, invalid, **self.config)
         self.assertIn("unavailable", report["adaptive"])
 
+    def test_fanatic_restart_matches_confirmed_normal_bow(self):
+        normal = (EXAMPLES / "fanatic-bow-normal.txt").read_text()
+        rare = RARE.replace("Dualstring Bow", "Fanatic Bow").replace("Level: 82", "Level: 100")
+        config = json.loads((EXAMPLES / "bow-alchemy-restart.json").read_text())
+        session, report = start(self.db, self.snapshot, rare, config)
+        plan = report["adaptive"]
+        self.assertEqual(plan["first"], "restart")
+        self.assertEqual(plan["branches"][0]["next_action"], "alchemy+dextral_alchemy")
+        self.assertEqual(plan["expected_spend"], 2.5)
+        after = observe(self.db, session, normal, "restart")
+        self.assertEqual(after["ledger"]["remaining"], 1.5)
+        self.assertEqual(after["adaptive"]["first"], plan["branches"][0]["next_action"])
+        self.assertAlmostEqual(after["adaptive"]["probability"], plan["probability"])
+        self.assertFalse(after["adaptive"]["fresh_available"])
+
+    def test_restart_budget_and_enabled_omen_are_part_of_decision(self):
+        for budget, enabled, expected in (
+            ("2.5", ["dextral_alchemy"], "alchemy+dextral_alchemy"),
+            ("2.5", [], "alchemy"),
+            ("2.49999999999", ["dextral_alchemy"], "alchemy"),
+        ):
+            plan = self.plan(RARE, fresh_base_cost=1, budget=budget, omens=enabled)
+            self.assertEqual(plan["first"], "restart")
+            self.assertEqual(plan["branches"][0]["next_action"], expected)
+        plan = self.plan(RARE, fresh_base_cost=1, budget="1.99999999999")
+        restart = next(a for a in plan["alternatives"] if a["first"] == "restart")
+        self.assertEqual(restart["probability"], 0)
+        self.assertEqual(plan["first"], "exalt")
+
     def test_double_exalt_joint_goal(self):
         # Both specific top tiers must appear. Each second draw excludes
         # the entire family of the first, with both orders contributing.
