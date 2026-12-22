@@ -370,6 +370,44 @@ class BowTests(unittest.TestCase):
         self.assertEqual(len(history(self.db, session)), 1)
         self.assertIsNone(record_material(self.db, session, "Artificer's Orb", 1)["remaining"])
 
+    def test_property_session(self):
+        session, _ = start(self.db, self.snapshot, bow(), dict(
+            self.config, rates=dict(self.config["rates"], whetstone="0.1", artificer="0.25")))
+        first = bow().replace("Item Level:", "Quality: +1% (augmented)\n--------\nItem Level:")
+        quality = observe(self.db, session, first)
+        self.assertEqual(quality["ledger"]["confirmed"], {})
+        self.assertIsNone(quality["ledger"]["remaining"])
+        self.assertEqual(history(self.db, session)[-1]["delta"]["properties"], {"quality": [None, 1]})
+        with self.assertRaises(ValueError):
+            confirm_last(self.db, session, "artificer")
+        self.assertEqual(confirm_last(self.db, session, "whetstone")["remaining"], 1.9)
+        second = first.replace("Item Level:", "Sockets: S\n--------\nItem Level:")
+        observe(self.db, session, second, "artificer")
+        third = second.replace("Sockets: S", "Sockets: S S")
+        observe(self.db, session, third, "artificer")
+        result = resume(self.db, session)[2]
+        self.assertEqual(result["ledger"]["confirmed"], {"whetstone": 1, "artificer": 2})
+        self.assertEqual(result["ledger"]["remaining"], 1.4)
+        self.assertIn("Quality 1%   /   Sockets 2", summary(result))
+        self.assertEqual(result["item"]["open_slots"], {"prefix": 0, "suffix": 0})
+        with self.assertRaises(ValueError):
+            observe(self.db, session, third, "artificer")
+
+    def test_property_guards(self):
+        first = bow("Rare", "Damage 2").replace("Item Level:", "Quality: +19%\nSockets: S\n--------\nItem Level:")
+        session, _ = start(self.db, self.snapshot, first, self.config)
+        next_item = first.replace("19%", "20%")
+        for changed in (first.replace("19%", "18%"), first.replace("19%", "21%"),
+                        next_item.replace("Sockets: S", "Sockets: S S"), next_item.replace("Damage 2", "Damage 3"),
+                        next_item.replace("Sockets: S", "Sockets: invalid"), next_item.replace("Quality:", "Quality: +4%\nQuality:")):
+            with self.assertRaises(ValueError):
+                observe(self.db, session, changed, "whetstone")
+        self.assertEqual(len(history(self.db, session)), 1)
+        result = observe(self.db, session, next_item, "whetstone")
+        self.assertEqual(result["ledger"]["pending"], 1)
+        with self.assertRaisesRegex(ValueError, "limit"):
+            observe(self.db, session, first.replace("19%", "21%"), "whetstone")
+
     def test_session(self):
         session, _ = start(self.db, self.snapshot, bow(), self.config)
         magic = bow("Magic", "Damage 8")

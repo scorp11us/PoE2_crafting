@@ -11,8 +11,8 @@ from .essences import ESSENCES
 from .recovery import recovery_rank
 from .restart import budget_pick
 from .costs import _amount
-from .analysis import analyze_item
-from .currency import PARENT, CHAOS, TRACKABLE, preview, catalog
+from .analysis import analyze_item, implicit_rolls
+from .currency import PROPERTY_ACTIONS, PARENT, CHAOS, TRACKABLE, preview, catalog
 
 
 def history(db, session):
@@ -44,6 +44,20 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
     before, after = _mods(old), _mods(new)
     added, removed = list((after - before).elements()), list((before - after).elements())
     unchanged = old["additional_effects"] == new["additional_effects"]
+    properties = {key: [old["bow_properties"][key], new["bow_properties"][key]]
+                  for key in PROPERTY_ACTIONS.values() if old["bow_properties"][key] != new["bow_properties"][key]}
+    possible_restart = old["rarity"] != "normal" and new["rarity"] == "normal" and confirm is None
+    if not possible_restart and confirm != "restart" and (properties or confirm in PROPERTY_ACTIONS):
+        if (len(properties) != 1 or not unchanged or added or removed or old["rarity"] != new["rarity"]
+                or old["bow_properties"]["invalid"] or new["bow_properties"]["invalid"]):
+            raise ValueError("Record one quality or socket change at a time with all other modifiers unchanged")
+        key = next(iter(properties))
+        action = next(code for code, prop in PROPERTY_ACTIONS.items() if prop == key)
+        view = preview(db, snapshot, previous_text, action)
+        if confirm not in (None, action) or properties[key][1] != view["projected"]:
+            raise ValueError(f"Expected a single {action} step. Record multiple uses as a manual expense.")
+        return action, "confirmed" if confirm else "inferred", dict(
+            added=[], removed=[], effects_changed=False, properties=properties)
     if unchanged and not added and not removed and old["rarity"] == new["rarity"]:
         raise ValueError("No change in recognized modifiers")
     action = None
@@ -75,7 +89,12 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
             return (row["mod_id"], row["tier"]) == value[:2]
 
         valid = False
-        if omen == "greater_exaltation":
+        if omen == "the_blessed":
+            def other_effects(item):
+                return [m for m in item["additional_effects"] if m["kind"] != "implicit"]
+            valid = (same and not added and not removed and other_effects(old) == other_effects(new)
+                     and view["implicit_ranges"] != implicit_rolls(db, snapshot, new))
+        elif omen == "greater_exaltation":
             valid = (unchanged and same and not removed and len(added) == 2
                      and all(not m[-1] and any(matches(r, m) and r["probability"]
                                               for r in view["outcomes"]) for m in added))

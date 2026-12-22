@@ -255,3 +255,14 @@ ofert i regułach wyboru, zanim mechanika trafi do planera.
 Eksport zawiera po jednym wariancie wielu run. Wymagany ponowny import
 do wersji v4. Można potwierdzić pojedynczy rozpoznany stały efekt runy.
 Łączonych wartości ani podmiany runy nie rozliczamy automatycznie.
+
+2026-12-22 | DATA-031 | CZĘŚCIOWO ROZWIĄZANE | Jakość i gniazda
+Kopia bez wiersza Quality lub Sockets nie potwierdza stanu początkowego.
+Przy wzroście do 1 zakładamy start od zera. Wymagamy potwierdzenia użycia
+currency. Model +1 jakości, limit 20% (Warbow 40%) i dwa zwykłe gniazda
+wymagają sprawdzenia w grze. Zbiorcze użycia rozliczamy ręcznie.
+
+2026-12-22 | DATA-032 | OTWARTE | Omen of the Blessed
+Dla czterech baz znamy zakres 25–35% szansy na dodatkowe Chain.
+Brakuje rozkładu wartości, a identycznego wyniku nie widać w schowku.
+Podgląd podaje zakres. Sesja rozlicza potwierdzoną zmianę implicitu.

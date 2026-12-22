@@ -34,7 +34,7 @@ The index uses 165 distinct English names from the Currency category of [Exiled 
 | Effect inspection | 31 bow essence names and six alloys from optional extras.json, including separate prefix and suffix records for Essence of the Abyss |
 | Adaptive repair and preview | [Six Perfect Essences and six Alloys](adaptive.md#perfect-essences-and-alloys) |
 | Directional planner and preview | 10 omens for Regal, Exalted, Chaos, Annulment and Crystallisation |
-| Experimental preview and recording | 7 [extra omens](#experimental-omen-previews) |
+| Experimental preview and recording | 8 [extra omens](#experimental-omen-previews) |
 | Manual expenses | Every indexed name, including materials with no modeled effect |
 
 Advisor grade defaults to standard. Compare evaluates three sets of same-grade add-only plans. The two-step recovery comparison can mix grades. Set grade to compare in the JSON file or select Advisor grade → Compare. Use Other rates for individual prices. A missing rate prevents a cost forecast for that route. The existing odds, simulate and cost commands remain standard-only.
@@ -58,13 +58,14 @@ Replace 1 with a saved session ID. The expense example uses an invented price.
 
 ## Experimental omen previews
 
-Select a combination in the desktop recording dropdown and open the currency preview. Use **Record result** after the roll, or **Confirm last** after a clipboard change. The ledger counts both components. The automatic planner excludes the following seven omens.
+Select a combination in the desktop recording dropdown and open the currency preview. Use **Record result** after the roll, or **Confirm last** after a clipboard change. The ledger counts both components. The automatic planner excludes the following eight omens.
 
 | Combination | Model assumption |
 |---|---|
 | Alchemy with Sinistral or Dextral Alchemy | Maximize prefixes or suffixes respectively, limiting the other side to the remaining slots. Four draws. |
 | Exalted with Greater Exaltation | Two weighted draws without repeating a family. Requires two open slots. Individual inclusion probabilities sum to two. |
 | Annulment with Greater Annulment | Uniform unordered pairs of removable modifiers. Recording still requires a valid resulting Rare bow. |
+| Divine with Omen of the Blessed | Only a variable base implicit may change. The supplied export has 25–35% chance to Chain an additional time on Warden, Runeforged Warden, Protector and Guardian bows. No numeric distribution is assumed. |
 | Chaos with Whittling | Remove the lowest minimum item level among unfractured explicit tiers. Assume uniform ties. The orb grade applies to replacement only. |
 | Regal with Homogenising Coronation or Exalted with Homogenising Exaltation | Filter eligible tiers to those sharing at least one tag with any explicit modifier, counting each tier once. Apply ordinary tier weights. |
 
@@ -85,3 +86,11 @@ Use **Socket effects** or `python -m poe2craft bow-effects socketable` to inspec
 After adding a rune or soul core, copy the updated bow and select **socket** with **Record result** or **Confirm last**. For the CLI use `python -m poe2craft observe 1 updated.txt --confirm socket`. The app checks for one new rune line or advanced rune block matching exactly one fixed effect in the export. Rarity, explicit modifiers and other effects must remain unchanged. The ledger records the matching name. Use that exact English name in rates or enter a price under **Other rates → Sockets**. Confirm only if the match is the augment actually used. Combined stats, replacements, upgrades and variable or unknown effects require manual review.
 
 Use **Desecration candidates** or `python -m poe2craft bow-effects desecrated` to inspect 17 special entries. For a Rare bow, preview `gnawed_jawbone`, `preserved_jawbone` or `ancient_jawbone` in the currency selector. Gnawed limits modifier levels to 64 and Ancient sets a minimum of 40. These are export filters. Sinistral and Dextral Necromancy restrict the side. The Liege, the Sovereign and the Blackblooded filter special candidates by Amanamu, Ulaman and Kurgal tags respectively. The ordinary list is separate and precedes any guarantee. No special candidate survives the Gnawed filter in this export. The data do not establish reveal probabilities or complete in-game availability. Jawbones support preview and manual expenses only.
+
+## Quality and socket count
+
+Select `whetstone` for Blacksmith's Whetstone or `artificer` for Artificer's Orb. Copy the bow before and after **one** use. For clipboard observations choose the matching action and **Confirm last**. Enter prices in **Other rates**. The ledger records the previous and new values and charges only confirmed uses. The separate `socket` action records an inserted augment.
+
+The provisional model checks a one-point quality increase or one extra socket. It assumes a limit of 20% quality (40% for Warbow with its maximum-quality bonus) and two ordinary bow sockets. Verify limits in game. Missing lines remain unknown in the stored data. An initial increase to one assumes the omitted property was zero. Duplicate lines, combined changes and jumps over the expected value cannot confirm one use. For a batch, record the expense manually and start a session with the updated item.
+
+The English clipboard format uses `Quality: +19% (augmented)` and `Sockets: S S` before Item Level. See the [EE2 fixtures](https://github.com/Kvan7/Exiled-Exchange-2/tree/a025aeb/renderer/specs) and [property sources](item-sources.md#displayed-weapon-properties). These actions update the session budget without consuming a modifier slot or a repair attempt.

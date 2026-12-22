@@ -125,3 +125,27 @@ def weapon_summary(weapon):
             lines.append(f"{label}: {weapon[key]:g}")
     lines.extend("Weapon: " + issue for issue in weapon["issues"])
     return lines
+
+
+def bow_properties(item: Item, base: dict) -> dict:
+    """Keep absent properties distinct from a malformed or duplicate line."""
+    result = {"quality": None, "sockets": None, "invalid": []}
+    for label, key, pattern in (("Quality", "quality", _SCALARS["Quality"][1]),
+                                ("Sockets", "sockets", r"S(?:\s+S)*")):
+        values = [line.partition(":")[2].strip() for line in item.property_lines if line.startswith(label + ":")]
+        if not values:
+            continue
+        value = values[0]
+        if key == "quality":
+            value = value.removesuffix(" (augmented)").strip()
+        match = re.fullmatch(pattern, value)
+        if len(values) != 1 or not match or (key == "quality" and int(match[1]) > 100):
+            result["invalid"].append(key)
+        else:
+            result[key] = int(match[1]) if key == "quality" else len(value.split())
+
+    # Warbow's inherent bonus may appear both on the copy and in the catalog.
+    effects = {m.text for m in item.modifiers if m.kind == "implicit"}
+    effects.update(m["text"] for m in base["implicits"])
+    result["quality_cap"] = 40 if "+20% to Maximum Quality" in effects else 20
+    return result

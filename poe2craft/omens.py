@@ -4,6 +4,7 @@ from .guaranteed import REPLACEMENTS
 from .currency import PARENT, CHAOS, TRACKABLE
 
 OMENS = {
+    "the_blessed": ("divine", None),
     "sinistral_crystallisation": ("crystallisation", "prefix"),
     "dextral_crystallisation": ("crystallisation", "suffix"),
     "homogenising_exaltation": ("exalt", None),
@@ -23,7 +24,7 @@ OMENS = {
     "dextral_exaltation": ("exalt", "suffix"),
 }
 ADVISOR_OMENS = {key for key, (orb, side) in OMENS.items() if side and orb != "alchemy"}
-FAMILIES = PARENT | dict.fromkeys(CHAOS, "chaos") | {"annul": "annul", "alchemy": "alchemy"}
+FAMILIES = PARENT | dict.fromkeys(CHAOS, "chaos") | {"annul": "annul", "alchemy": "alchemy", "divine": "divine"}
 FAMILIES.update(dict.fromkeys(REPLACEMENTS, "crystallisation"))
 COMBINATIONS = {orb + "+" + omen: (orb, omen)
                 for orb, parent in FAMILIES.items()
@@ -37,7 +38,8 @@ def label(action):
         return TRACKABLE[action]
     orb, omen = COMBINATIONS[action]
     side = OMENS[omen][1]
-    return f"Omen of {omen.replace('_', ' ').title()} + {TRACKABLE[orb]}" + (f" ({side})" if side else "")
+    name = omen.replace("_", " ").title().replace("The ", "the ")
+    return f"Omen of {name} + {TRACKABLE[orb]}" + (f" ({side})" if side else "")
 
 
 def expand_prices(prices):

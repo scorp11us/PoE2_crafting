@@ -10,7 +10,7 @@ from .guaranteed import replacement_rows
 from .bows import SHORT, ROOT
 from .catalog import find_base, normal_pool
 from .items import Item, ModifierText, parse_item
-from .weapons import weapon_report
+from .weapons import bow_properties, weapon_report
 
 
 def _resolve_base(db, snapshot, item: Item):
@@ -57,6 +57,43 @@ def _pattern(template):
     return re.compile(pattern, re.I), tuple(map(int, parts[1::2]))
 
 
+def _roll_values(match, indices, ranges):
+    if not match or set(indices) != set(range(len(ranges))):
+        return None
+    values = {}
+    for i, index in enumerate(indices):
+        raw, lo, hi = match.groups()[3*i:3*i+3]
+        value = float(raw)
+        low, high = ranges[index]
+        if not low <= value <= high or values.get(index, value) != value:
+            return None
+        if lo is not None and (float(lo), float(hi)) != (low, high):
+            return None
+        values[index] = value
+    return [values[i] for i in range(len(values))]
+
+
+def implicit_rolls(db, snapshot, item):
+    """Match the complete set of base implicits before an implicit-only reroll."""
+    base = find_base(db, snapshot, item["base_id"])
+    copied = [m for m in item["additional_effects"] if m["kind"] == "implicit"]
+    rolls = []
+    for implicit in base["implicits"]:
+        pattern, indices = _pattern(implicit["text"])
+        ranges = implicit.get("v", [])
+        matches = [(m, values) for m in copied
+                   if (values := _roll_values(pattern.fullmatch(m["text"]), indices, ranges)) is not None]
+        if len(matches) != 1:
+            raise ValueError("Copy the full matching bow implicit and its numeric value")
+        mod, values = matches[0]
+        copied.remove(mod)
+        if any(low != high for low, high in ranges):
+            rolls.append(dict(template=implicit["text"], values=values, ranges=ranges))
+    if copied or not rolls:
+        raise ValueError("No matching variable bow implicit")
+    return rolls
+
+
 def _match(mod: ModifierText, row: dict):
     if mod.kind != "plain" and mod.kind != row["affix"]:
         return None
@@ -70,22 +107,13 @@ def _match(mod: ModifierText, row: dict):
             and row["template"] == "+{0}% Surpassing chance to fire an additional Arrow"):
         alternate, _ = _pattern("Bow Attacks have +{0}% Surpassing chance to fire an additional Projectile")
         match = alternate.fullmatch(mod.text)
-    if not match or set(indices) != set(range(len(row["ranges"]))):
+    values = _roll_values(match, indices, row["ranges"])
+    if values is None:
         return None
-    values = {}
-    for i, index in enumerate(indices):
-        raw, lo, hi = match.groups()[3*i:3*i+3]
-        value = float(raw)
-        low, high = row["ranges"][index]
-        if not low <= value <= high or values.get(index, value) != value:
-            return None
-        if lo is not None and (float(lo), float(hi)) != (low, high):
-            return None
-        values[index] = value
     return {
         "mod_id": row["mod_id"], "affix": row["affix"], "tier": row["tier"],
         "tier_name": row["tier_name"], "group": row["group_id"], "template": row["template"],
-        "values": [values[i] for i in range(len(values))],
+        "values": values,
     }
 
 
@@ -237,6 +265,7 @@ def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict
         "name": item.name, "rarity": item.rarity, "item_level": item.item_level,
         "base": base["name"], "base_id": base["base_id"], "class_id": base["class_id"],
         "weapon": weapon_report(item, base),
+        "bow_properties": bow_properties(item, base) if base["class_id"] == "Bows" else None,
         "flags": item.flags,
         "additional_effects": [asdict(m) for m in item.modifiers
                                if m.kind in ("implicit", "rune", "enchant")],

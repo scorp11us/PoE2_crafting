@@ -450,6 +450,11 @@ def summary(report):
     lines = [f"{item['base']}  /  {item['rarity'].title()}  /  iLvl {item['item_level']}",
              "Unverified catalog and draw model. Estimates only."]
     lines.append(f"Bow profile {report['bow_profile']}  /  snapshot {item['snapshot_id']}")
+    props = item["bow_properties"]
+    if props["quality"] is not None or props["sockets"] is not None:
+        quality = f"{props['quality']}%" if props["quality"] is not None else "unknown"
+        sockets = props["sockets"] if props["sockets"] is not None else "unknown"
+        lines.append(f"Quality {quality}   /   Sockets {sockets}")
     lines.extend(report["warnings"])
     for entry in item["explicit"]:
         m = entry["matches"][0]

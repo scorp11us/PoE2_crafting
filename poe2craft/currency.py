@@ -3,7 +3,7 @@
 from collections import defaultdict
 from itertools import combinations
 
-from .analysis import ACTIONS, eligible_tiers, prepare_item, slots
+from .analysis import ACTIONS, eligible_tiers, implicit_rolls, prepare_item, slots
 from .guaranteed import REPLACEMENTS, replacement_rows
 from .bow_special import AUGMENTS, JAWBONES, REVEALS, REVEAL_OMENS, reveal_preview
 from .catalog import normal_pool
@@ -21,7 +21,9 @@ for key, (name, source, target) in ACTIONS.items():
         FLOORS[code] = floor
 
 CHAOS = {"chaos": 0, "greater_chaos": 35, "perfect_chaos": 50}
-SPECIAL = {"alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
+PROPERTY_ACTIONS = {"whetstone": "quality", "artificer": "sockets"}
+SPECIAL = {"whetstone": "Blacksmith's Whetstone", "artificer": "Artificer's Orb",
+           "alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
            "fracture": "Fracturing Orb", "divine": "Divine Orb",
            **{k: k.replace("_", " ").title() + " Orb" for k in CHAOS}}
 TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL,
@@ -96,6 +98,22 @@ def preview(db, snapshot, text, action, side=None):
         raise ValueError("Side requires a supported directional omen")
     result = dict(currency=label(code), side=side, verification="unverified",
                   outcomes=[], branches=[])
+    if action in PROPERTY_ACTIONS:
+        props = item["bow_properties"]
+        key = PROPERTY_ACTIONS[action]
+        if key in props["invalid"]:
+            raise UnavailableRoll(f"Invalid or duplicate {key} line")
+        current = props[key]
+        cap = props["quality_cap"] if key == "quality" else 2
+        if current is not None and current >= cap:
+            raise UnavailableRoll(f"At or above the modeled {key} limit of {cap}")
+        if key == "sockets" and current is None and any(m["kind"] == "rune" for m in item["additional_effects"]):
+            raise UnavailableRoll("Copy the socket line for a bow with socketed effects")
+        suffix = "%" if key == "quality" else ""
+        start = "not shown (assuming zero)" if current is None else f"{current}{suffix}"
+        target = (current or 0) + 1
+        return dict(result, property=key, current=current, projected=target, limit=cap,
+                    model=f"One use. {key.title()} {start} → {target}{suffix}. Modeled limit {cap}{suffix}.")
     rarity = item["rarity"]
     changes = item["slot_adjustments"]
     if action in ESSENCES:
@@ -172,6 +190,9 @@ def preview(db, snapshot, text, action, side=None):
         raise ValueError("Wrong rarity for currency")
     if action == "fracture" and (len(mods) < 4 or len(movable) != len(mods)):
         raise ValueError("Require at least four modifiers and no fracture")
+    if omen == "the_blessed":
+        return dict(result, model="Reroll implicit values only. No distribution assumed.",
+                    implicit_ranges=implicit_rolls(db, snapshot, item))
     if action == "divine":
         ranges = {(r["mod_id"], r["tier"]): r["ranges"] for r in catalog + special}
         return dict(result, model="Value ranges only. No distribution assumed.",
@@ -216,7 +237,7 @@ def catalog():
     by_name = {v: k for k, v in TRACKABLE.items()}
     materials = Path(__file__).with_name("material_names.txt").read_text(encoding="utf-8").splitlines()
     extra = Path(__file__).with_name("repoe_names.txt").read_text(encoding="utf-8").splitlines()
-    omen_modes = {"Omen of " + key.replace("_", " ").title():
+    omen_modes = {"Omen of " + key.replace("_", " ").title().replace("The ", "the "):
                   "directional advisor and preview" if key in ADVISOR_OMENS else "omen preview"
                   for key in OMENS}
     reveal_names = {k.replace("_", " ").title() for k in JAWBONES}
@@ -236,6 +257,8 @@ def catalog():
             mode = "recovery and preview"
         elif name in omen_modes:
             mode = omen_modes[name]
+        elif action in PROPERTY_ACTIONS:
+            mode = "property preview and tracking"
         elif action == "divine":
             mode = "value ranges"
         elif action:
@@ -261,6 +284,11 @@ def preview_summary(report):
             for i, (low, high) in enumerate(row["ranges"]):
                 text = text.replace("{" + str(i) + "}", str(low) if low == high else f"({low}–{high})")
             lines.append(f"{row['affix'].title()} T{row['tier']}   {text}")
+    for r in report.get("implicit_ranges", []):
+        text = r["template"]
+        for i, (low, high) in enumerate(r["ranges"]):
+            text = text.replace("{" + str(i) + "}", f"{r['values'][i]:g} ({low:g}–{high:g})")
+        lines.append(text)
     for r in report.get("ranges", []):
         lines.append(f"{r['group']} T{r['tier']}  {r['values']} → {r['ranges']}")
     for pair in report.get("pairs", []):

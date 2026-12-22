@@ -33,7 +33,7 @@ class CurrencyNames(unittest.TestCase):
         self.assertTrue({"Greater Iron Rune", "Soul Core of Zalatl", "Omen of Putrefaction"} <= names)
         self.assertNotIn("Omen of Corruption", names)
         self.assertEqual(sum(r["mode"].startswith("directional") for r in rows), 10)
-        self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 7)
+        self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 8)
         self.assertFalse(any("vaal" in r["name"].lower() for r in rows))
         self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE))
 
@@ -269,6 +269,41 @@ class BowAudit(unittest.TestCase):
         result = observe(self.db, session, prefixes, "alchemy+sinistral_alchemy")
         self.assertEqual(result["ledger"]["confirmed"], dict(alchemy=1, sinistral_alchemy=1))
         self.assertEqual(result["ledger"]["remaining"], 2.5)
+
+    def test_blessed_implicit_only(self):
+        action = "divine+the_blessed"
+        for base in ("Warden Bow", "Runeforged Warden Bow", "Protector Bow", "Guardian Bow"):
+            item = RARE.replace("Dualstring Bow", base) + "--------\n25(25-35)% chance to Chain an additional time (implicit)"
+            view = self.view(item, action)
+            self.assertEqual(view["implicit_ranges"][0]["ranges"], [[25, 35]])
+            config = dict(goals=[dict(mod="AdditionalArrows", tier=1)], budget=5,
+                          rates=dict(divine=2, the_blessed=1))
+            session, _ = start(self.db, self.snapshot, item, config)
+            for changed in (item.replace("25(", "36("), item.replace("25(25-35)", "25"),
+                            item.replace("25(", "30(") + "\n20% increased Physical Damage (rune)"):
+                with self.assertRaises(ValueError):
+                    observe(self.db, session, changed, action)
+            new = item.replace("25(", "35(")
+            with self.assertRaises(ValueError):
+                observe(self.db, session, new, "divine")
+            observe(self.db, session, new)
+            result = confirm_last(self.db, session, action)
+            self.assertEqual(result["confirmed"], {"divine": 1, "the_blessed": 1})
+            self.assertEqual(result["remaining"], 2)
+        with self.assertRaises(ValueError):
+            self.view(RARE, action)
+
+    def test_quality_and_sockets(self):
+        text = NORMAL.replace("Item Level:", "Quality: +20%\nSockets: S S\n--------\nItem Level:")
+        for action in ("whetstone", "artificer"):
+            with self.assertRaisesRegex(ValueError, "limit"):
+                self.view(text, action)
+        warbow = text.replace("Dualstring Bow", "Warbow")
+        self.assertEqual(self.view(warbow, "whetstone")["projected"], 21)
+        with self.assertRaisesRegex(ValueError, "limit"):
+            self.view(warbow.replace("+20%", "+40%"), "whetstone")
+        with self.assertRaises(ValueError):
+            self.view(NORMAL + "\n--------\n20% increased Physical Damage (rune)", "artificer")
 
     def test_special_currency(self):
         for text in (NORMAL, MAGIC):
