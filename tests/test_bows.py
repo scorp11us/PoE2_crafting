@@ -8,6 +8,7 @@ import unittest
 
 from poe2craft.advisor import advise
 from poe2craft.analysis import analyze_item
+from poe2craft.bow_special import AUGMENTS, special_effects
 from poe2craft.bows import overview, ROOT
 from poe2craft.currency import catalog, preview, TRACKABLE, effects
 from poe2craft.database import open_catalog
@@ -26,7 +27,7 @@ class CurrencyNames(unittest.TestCase):
         rows = list(catalog())
         self.assertEqual(len({r["name"] for r in rows}), len(rows))
         names = {r["name"] for r in rows}
-        self.assertEqual(len(names), 343)
+        self.assertEqual(len(names), 367)
         self.assertEqual(sum(r["mode"] == "adaptive repair and preview" for r in rows), 12)
         self.assertEqual(sum(r["source"] == "RePoE" for r in rows), 9)
         self.assertTrue({"Greater Iron Rune", "Soul Core of Zalatl", "Omen of Putrefaction"} <= names)
@@ -200,6 +201,55 @@ class BowAudit(unittest.TestCase):
             self.assertAlmostEqual(sum(b["probability"] for b in view["branches"]), 1)
         with self.assertRaises(ValueError):
             self.view(FOUR, "chaos+whittling", "suffix")
+
+    def test_separate_pools(self):
+        sockets = special_effects(self.db, self.snapshot, "socketable")
+        self.assertEqual(len(sockets), 56)
+        self.assertEqual({r["name"] for r in sockets}, AUGMENTS)
+        self.assertEqual(len(special_effects(self.db, self.snapshot, "desecrated")), 17)
+        self.assertNotIn("Aldur's Legacy", AUGMENTS)
+        self.assertEqual(next(r["text"] for r in sockets if r["name"] == "Perfect Iron Rune"),
+                         "20% increased Physical Damage")
+
+    def test_jawbone_bounds_and_omens(self):
+        gnawed = self.view(RARE, "gnawed_jawbone")
+        self.assertEqual(gnawed["special_candidates"], [])
+        self.assertTrue(gnawed["ordinary_candidates"])
+        view = self.view(RARE, "ancient_jawbone+sinistral_necromancy")
+        self.assertEqual(view["minimum_mod_level"], 40)
+        self.assertTrue(view["special_candidates"])
+        self.assertTrue(all(r["affix"] == "prefix" for r in view["special_candidates"] + view["ordinary_candidates"]))
+        for omen, tag in (("the_liege", "amanamu_mod"), ("the_sovereign", "ulaman_mod"),
+                          ("the_blackblooded", "kurgal_mod")):
+            view = self.view(RARE, "preserved_jawbone+" + omen)
+            self.assertTrue(view["special_candidates"])
+            for row in view["special_candidates"]:
+                self.assertIn(tag, row["tags"])
+                self.assertNotIn("IncreasedAttackSpeed", row["families"])
+                self.assertNotIn("probability", row)
+        with self.assertRaises(ValueError):
+            self.view(MAGIC, "ancient_jawbone")
+
+    def test_socket_confirmation(self):
+        config = dict(goals=[dict(mod="AdditionalArrows", tier=1)], budget=2,
+                      rates={"Perfect Iron Rune": "0.5", "Soul Core of Atmohua": 1})
+        session, _ = start(self.db, self.snapshot, RARE, config)
+        first = RARE + "--------\n20% increased Physical Damage (rune)"
+        both = first + "\nConvert 20% of Requirements to Strength (rune)"
+        for invalid in (both, first.replace("20%", "99%"), first.replace("(rune)", "(implicit)")):
+            with self.assertRaises(ValueError):
+                observe(self.db, session, invalid, "socket")
+        result = observe(self.db, session, first, "socket")
+        self.assertEqual(result["ledger"]["confirmed"], {"Perfect Iron Rune": 1})
+        self.assertEqual(result["ledger"]["remaining"], 1.5)
+        self.assertEqual(result["item"]["open_slots"], {"prefix": 2, "suffix": 2})
+        pending = observe(self.db, session, both)
+        self.assertEqual(pending["ledger"]["pending"], 1)
+        result = confirm_last(self.db, session, "socket")
+        self.assertEqual(result["confirmed"], {"Perfect Iron Rune": 1, "Soul Core of Atmohua": 1})
+        self.assertEqual(result["remaining"], 0.5)
+        with self.assertRaises(ValueError):
+            observe(self.db, session, first, "socket")
 
     def test_alchemy_omens(self):
         for side in ("prefix", "suffix"):

@@ -3,6 +3,7 @@
 from collections import Counter
 import json
 
+from .bow_special import socket_change
 from .omens import COMBINATIONS, expand_prices
 from .advisor import advise, update_adaptive
 from .guaranteed import REPLACEMENTS
@@ -49,7 +50,11 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
     if unchanged and len(added) == 1 and not removed and not added[0][-1] and added[0][0] not in REPLACEMENTS:
         action = next((op["action"] for op in old["operation_preview"]
                        if op["result_rarity"] == new["rarity"]), None)
-    if confirm == "restart":
+    if confirm == "socket":
+        if added or removed or old["rarity"] != new["rarity"]:
+            raise ValueError("Socket confirmation requires unchanged rarity and explicit modifiers")
+        action = socket_change(db, snapshot, old, new)
+    elif confirm == "restart":
         config = json.loads(db.execute("SELECT config FROM craft_sessions WHERE id=?", (session,)).fetchone()[0])
         if not config.get("adaptive") or config.get("fresh_base_cost") is None:
             raise ValueError("A replacement requires an adaptive session with a Fresh price")
@@ -241,9 +246,9 @@ def confirm_last(db, session, action):
     previous, current = events[-2:]
     old = analyze_item(db, snapshot, previous["item_text"])
     new = analyze_item(db, snapshot, current["item_text"])
-    if action != "restart" and action not in TRACKABLE and action not in COMBINATIONS:
+    if action not in ("restart", "socket") and action not in TRACKABLE and action not in COMBINATIONS:
         raise ValueError("Select the currency used for this change")
-    _transition(db, snapshot, previous["item_text"], old, new, action, session=session)
+    action, _, _ = _transition(db, snapshot, previous["item_text"], old, new, action, session=session)
     with db:
         cursor = db.execute("""
             UPDATE craft_events SET status='confirmed', action=?

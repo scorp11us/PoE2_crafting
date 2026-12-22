@@ -5,6 +5,7 @@ from itertools import combinations
 
 from .analysis import ACTIONS, eligible_tiers, prepare_item, slots
 from .guaranteed import REPLACEMENTS, replacement_rows
+from .bow_special import AUGMENTS, JAWBONES, REVEALS, REVEAL_OMENS, reveal_preview
 from .catalog import normal_pool
 from .essences import ESSENCES, essence_row
 
@@ -85,6 +86,8 @@ def preview(db, snapshot, text, action, side=None):
     item, pool = prepare_item(db, snapshot, text)
     if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
         raise ValueError("Expected a recognized non-unique bow. " + " / ".join(item["issues"]))
+    if action in REVEALS:
+        return reveal_preview(db, snapshot, item, pool, action, side)
     if action not in TRACKABLE:
         raise ValueError("Unsupported currency")
     if side is not None and (side not in ("prefix", "suffix") or
@@ -216,10 +219,16 @@ def catalog():
     omen_modes = {"Omen of " + key.replace("_", " ").title():
                   "directional advisor and preview" if key in ADVISOR_OMENS else "omen preview"
                   for key in OMENS}
-    for name in sorted(names + materials + extra):
+    reveal_names = {k.replace("_", " ").title() for k in JAWBONES}
+    reveal_names.update("Omen of " + k.replace("_", " ").title().replace("The ", "the ") for k in REVEAL_OMENS)
+    for name in sorted(set(names + materials + extra) | AUGMENTS):
         action = by_name.get(name)
         mode = "manual ledger"
-        if action in ROLLS or action in ESSENCES:
+        if name in reveal_names:
+            mode = "Desecration candidates"
+        elif name in AUGMENTS:
+            mode = "socket effect"
+        elif action in ROLLS or action in ESSENCES:
             mode = "advisor and preview"
         elif action in REPLACEMENTS:
             mode = "adaptive repair and preview"
@@ -232,12 +241,20 @@ def catalog():
         elif action:
             mode = "preview"
         yield dict(name=name, action=action, mode=mode,
-                   source="RePoE" if name in extra else "PoE-Craft" if name in materials else "EE2",
+                   source="RePoE" if name in extra else "PoE-Craft" if name in materials or name in AUGMENTS else "EE2",
                    minimum_mod_level=FLOORS.get(action, CHAOS.get(action)))
 
 
 def preview_summary(report):
     lines = [report["currency"] + "   /   unverified", report.get("model", "Single draw")]
+    if "special_candidates" in report:
+        lines.append(f"Omen: {report['omen'] or report['side'] or 'none'}")
+        lines.append(f"Ordinary tiers before any guaranteed reveal: {len(report['ordinary_candidates'])}")
+        lines.append("Matching special candidates")
+        lines.extend(f"{r['affix']}   {r['name']}   {r['text']}" for r in report["special_candidates"])
+        if not report["special_candidates"]:
+            lines.append("No matching special tiers in this export.")
+        return "\n".join(lines)
     for row in report["outcomes"]:
         if "template" in row:
             text = row["template"]

@@ -5,6 +5,7 @@ from fractions import Fraction
 from functools import lru_cache
 
 from .guaranteed import REPLACEMENTS, replacement_rows
+from .bow_special import AUGMENTS
 from .adaptive import recommend, summary_lines
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
@@ -319,7 +320,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         raise ValueError(" / ".join(item["issues"]))
     if rates is None:
         rates = {}
-    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys() - OMENS.keys():
+    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys() - OMENS.keys() - AUGMENTS:
         raise ValueError("Use action names for rates")
     prices = {k: _amount(v) for k, v in rates.items()}
     prices.setdefault("exalt", Fraction(1))

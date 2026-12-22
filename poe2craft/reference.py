@@ -10,7 +10,7 @@ from .bow_profile import adjust_bows, profile_source
 from .bows import REFERENCE_HASH, supplements
 
 SOURCE = "YacineBedd/PoE-Craft/scraper/out"
-IMPORTER_VERSION = 3
+IMPORTER_VERSION = 4
 
 
 def _text(value):
@@ -130,8 +130,24 @@ def import_reference(db: sqlite3.Connection, folder: Path, *, bow_profile="refer
                             snapshot, _text(effect["name"]), effect["affix"], _text(effect["group"]),
                             _text(effect["text"]), _ranges(effect["v"]), _number(effect["modLevel"])
                         ))
+            context = "mods.json"
+            data = json.loads(mods)
+            for pool in ("socketable", "desecrated"):
+                context = f"mods.json / {pool}"
+                for mod in data.get(pool, []):
+                    if "Bows" not in mod.get("itemClasses", []):
+                        continue
+                    for tier in _rows(mod["tiers"]):
+                        name = _text(tier["name"])
+                        if name == "Aldur's Legacy" or "vaal" in name.lower():
+                            continue
+                        db.execute("INSERT INTO bow_special VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (
+                            snapshot, pool, _text(mod["id"]), name, _text(mod["affix"]),
+                            _json(_rows(mod["families"])), _json(mod["tags"]), _text(mod["text"]),
+                            _ranges(tier["v"]), _number(tier["ilvl"]), _number(tier["t"])
+                        ))
             context = "mods.json / normal"
-            records = _rows(json.loads(mods)["normal"])
+            records = _rows(data["normal"])
             if bow_profile == "1.0":
                 records = adjust_bows(records)
             for index, mod in enumerate(records):

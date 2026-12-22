@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .advisor import advise, summary as advisor_summary
+from .bow_special import REVEALS, special_effects
 from .omens import COMBINATIONS
 from .sessions import start, observe, history as session_history, ledger, record_material
 from .analysis import ACTIONS, analyze_item
@@ -157,12 +158,14 @@ def main():
     bows.add_argument("--ilvl", type=int, default=82)
     materials = commands.add_parser("effects", help="Inspect bow essences and alloys")
     materials.add_argument("file", type=Path)
+    special = commands.add_parser("bow-effects", help="List exported socket effects or Desecration candidates")
+    special.add_argument("pool", choices=["socketable", "desecrated"])
     currency = commands.add_parser("currency", help="Preview a single currency on a bow")
     currency.add_argument("file", type=Path)
-    currency.add_argument("--action", required=True, choices=[*TRACKABLE, *COMBINATIONS])
+    currency.add_argument("--action", required=True, choices=[*TRACKABLE, *COMBINATIONS, *REVEALS])
     currency.add_argument("--side", choices=["prefix", "suffix"], help="Directional omen")
     desktop = commands.add_parser("desktop", help="Open the local bow workbench")
-    for command in (desktop, bows, materials, currency):
+    for command in (desktop, bows, materials, currency, special):
         command.add_argument("--snapshot", type=int)
     advisor = commands.add_parser("advise", help="Compare bow crafting plans")
     advisor.add_argument("--snapshot", type=int)
@@ -175,7 +178,7 @@ def main():
     update_item.add_argument("file", type=Path)
     update_item.add_argument("--unchanged-chaos", action="store_true",
                              help="Count one explicitly confirmed Chaos roll with identical bow text")
-    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS, "restart"])
+    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS, "restart", "socket"])
     material = commands.add_parser("spend", help="Log an additional expense without changing the item")
     material.add_argument("session", type=int)
     material.add_argument("name")
@@ -204,6 +207,9 @@ def main():
             if args.command == "effects":
                 print(json.dumps(effects(db, snapshot_info(db, args.snapshot)["id"],
                                          args.file.read_text(encoding="utf-8-sig")), indent=2))
+                return
+            if args.command == "bow-effects":
+                print(json.dumps(special_effects(db, snapshot_info(db, args.snapshot)["id"], args.pool), indent=2))
                 return
             if args.command == "currency":
                 print(json.dumps(preview(db, snapshot_info(db, args.snapshot)["id"],

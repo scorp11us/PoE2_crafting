@@ -54,7 +54,7 @@ class CatalogTests(unittest.TestCase):
         snapshot = self.load()
         with open_catalog(self.file) as reopened:
             self.assertEqual(reopened.execute("PRAGMA foreign_keys").fetchone()[0], 1)
-            self.assertEqual(reopened.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(reopened.execute("PRAGMA user_version").fetchone()[0], 7)
             self.assertEqual(import_reference(reopened, self.folder), snapshot)
             info = snapshot_info(reopened)
             self.assertEqual(info["bases"], 3)

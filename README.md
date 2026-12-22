@@ -23,13 +23,13 @@ By default the database is `poe2.sqlite3` in the working directory. Supply `--db
 
 The optional [1.0 bow comparison profile](docs/alternative-sources.md) checks RePoE and Craft of Exile data and includes 144 ordinary tiers. Use `--bow-profile 1.0` on import and `--snapshot ID` to choose a saved catalog in desktop or advise. All weights remain estimates.
 
-**Reimport after updating** to create a v3 snapshot. Include the optional extras.json beside bases.json and mods.json for bow essence and alloy effects. Existing sessions keep their original snapshot. The [bow and currency audit](docs/bow-audit.md) explains the 36 variants, supported operations and data conflicts.
+**Reimport after updating** to create a v4 snapshot. Include the optional extras.json beside bases.json and mods.json for bow essence and alloy effects. Existing sessions keep their original snapshot. The [bow and currency audit](docs/bow-audit.md) explains the 36 variants, supported operations and data conflicts.
 
 After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or compare the synthetic example offline.
 
 The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It compares continuing with additions, repairing a Rare bow and buying one replacement. Enter Annulment or Chaos prices to enable repairs and **Fresh** to enable replacement. See the [worked example](docs/adaptive.md#continue-repair-or-start-over). For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
 
-The [currency index](docs/bow-audit.md#currency-and-materials) covers 343 names. Ten omens participate in automatic planning and seven more support experimental previews and session confirmation.
+The [currency index](docs/bow-audit.md#currency-and-materials) covers 367 names. Ten omens participate in automatic planning and seven more support experimental previews and session confirmation. Five additional omens filter [Jawbone candidates](docs/bow-audit.md#socket-effects-and-jawbones).
 
 Use [Rare replacements](docs/adaptive.md#perfect-essences-and-alloys) to plan six Perfect Essences and six Alloys with optional Crystallisation omens. This requires bow profile 1.0 and extras.json.
 
@@ -39,6 +39,8 @@ If a Chaos Orb leaves exactly the same bow text, select the orb and any omen and
 python -m poe2craft desktop
 python -m poe2craft bows --ilvl 82
 python -m poe2craft currencies
+python -m poe2craft bow-effects socketable
+python -m poe2craft currency examples/bow.txt --action preserved_jawbone+the_liege
 python -m poe2craft advise examples/bow.txt examples/bow.json --summary
 python -m poe2craft advise examples/bow.txt examples/bow-omens.json --summary
 python -m poe2craft advise examples/bow-blocked.txt examples/bow-recovery.json --summary

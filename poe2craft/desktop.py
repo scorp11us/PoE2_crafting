@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
 
+from .bow_special import REVEALS, AUGMENTS, special_effects
 from .advisor import advise, summary
 from .bows import bow_list, SHORT
 from .guaranteed import REPLACEMENTS, replacement_rows
@@ -83,6 +84,8 @@ class Workbench:
         menu.add_command(label="Currency index", command=lambda: self.show(
             "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog())))
         menu.add_command(label="Preview selected currency", command=lambda: self.run(self.currency))
+        menu.add_command(label="Socket effects", command=lambda: self.run(lambda: self.special("socketable")))
+        menu.add_command(label="Desecration candidates", command=lambda: self.run(lambda: self.special("desecrated")))
         menu.add_command(label="Essences and alloys", command=lambda: self.run(self.effects))
         menu.add_command(label="Other rates", command=lambda: self.run(self.prices))
         menu.add_command(label="Log expense", command=lambda: self.run(self.expense))
@@ -143,7 +146,7 @@ class Workbench:
         ttk.Checkbutton(bar, text="Adaptive plan", variable=self.adaptive).pack(side="left", padx=5)
         bar = ttk.Frame(panel)
         bar.pack(fill="x", pady=6)
-        self.action = combo(bar, ["Infer", "restart", *TRACKABLE, *COMBINATIONS], 32)
+        self.action = combo(bar, ["Infer", "restart", "socket", *TRACKABLE, *COMBINATIONS, *REVEALS], 32)
         button(bar, "Record result", self.record)
         button(bar, "Confirm last", self.confirm)
         self.pin = tk.BooleanVar()
@@ -219,6 +222,13 @@ class Workbench:
         self.text.delete("1.0", "end")
         self.text.insert("1.0", text)
 
+    def special(self, pool):
+        rows = special_effects(self.db, self.snapshot, pool)
+        note = ("Check socket restrictions in game. Choose socket to confirm one added rune effect."
+                if pool == "socketable" else "Exported candidates only. Reveal weights are unknown.")
+        self.show(note + "\n\n" + "\n\n".join(
+            f"{r['name']}  /  {r['affix']}  /  mod level {r['mod_level']}\n{r['text']}" for r in rows))
+
     def effects(self):
         rows = effects(self.db, self.snapshot, self.text.get("1.0", "end-1c"))
         lines = ["Unverified effects only. Check eligibility and removal rules in game."]
@@ -246,14 +256,16 @@ class Workbench:
         names = {key: key.replace("_", " ").title() for key in OMENS}
         orbs = {k: v for k, v in TRACKABLE.items()
                 if k not in ESSENCES and k not in REPLACEMENTS and k not in ("transmute", "augment", "regal", "exalt")}
-        for label, entries in (("Orbs", orbs), ("Omens", names),
+        augments = sorted(AUGMENTS)
+        pages = [(f"Sockets {i // 24 + 1}", {k: k for k in augments[i:i+24]}) for i in range(0, len(augments), 24)]
+        for label, entries in (("Orbs", orbs), ("Omens", names), *pages,
                                ("Rare replacements", {k: v.name for k, v in REPLACEMENTS.items()}),
                                ("Essences", {k: v.name for k, v in ESSENCES.items()})):
             page = ttk.Frame(tabs, padding=8)
             tabs.add(page, text=label)
             for i, (key, name) in enumerate(entries.items()):
                 row, column = i % 12, 2 * (i // 12)
-                ttk.Label(page, text=name).grid(row=row, column=column, sticky="w", padx=8)
+                ttk.Label(page, text=name, wraplength=250).grid(row=row, column=column, sticky="w", padx=8)
                 field = ttk.Entry(page, width=12)
                 field.grid(row=row, column=column+1, padx=8)
                 field.insert(0, str(self.extra_rates.get(key, "")))
@@ -301,12 +313,14 @@ class Workbench:
         self.show("Unverified base data\n" + json.dumps(base, indent=2))
 
     def currency(self):
+        if self.action.get() == "socket":
+            return self.special("socketable")
         if self.action.get() == "restart":
             raise ValueError("Use Preview with a Fresh price to compare a replacement bow")
         if self.action.get() == "Infer":
             raise ValueError("Select a currency in the Record result row first")
         action = self.action.get()
-        side = "either" if action in COMBINATIONS else self.side.get()
+        side = "either" if "+" in action else self.side.get()
         report = preview(self.db, self.snapshot, self.text.get("1.0", "end-1c"),
                          action, None if side == "either" else side)
         self.show(preview_summary(report))
@@ -358,6 +372,8 @@ class Workbench:
             raise ValueError("Start a session first")
         text = copied or self.text.get("1.0", "end-1c")
         confirm = None if copied or self.action.get() == "Infer" else self.action.get()
+        if confirm in REVEALS:
+            raise ValueError("Jawbones support candidate previews only. Record the expense manually.")
         result = observe(self.db, self.session, text, confirm, unchanged_chaos=unchanged_chaos)
         self.last = text
         self.action.current(0)

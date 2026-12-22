@@ -244,3 +244,14 @@ Model 12 operacji odrzuca zajętą rodzinę przed losowaniem. Przy pełnej
 stronie usuwa z niej losowo dostępny mod, uwzględniając pęknięcia i omen.
 Wymaga weryfikacji w grze, podobnie jak progi iLvl i rozkład losowania.
 Nadal brakuje pełnych mechanik m.in. Desecration, jakości i gniazd.
+
+2026-12-22 | DATA-029 | OTWARTE | Brak wag Desecration
+W eksporcie PoE-Craft wszystkie 17 specjalnych pozycji dla łuków ma
+nieznaną wagę i poziom 65. Gnawed Jawbone filtruje do poziomu 64.
+Pokazujemy wyłącznie pasujących kandydatów. Potrzebne dane o rozkładzie
+ofert i regułach wyboru, zanim mechanika trafi do planera.
+
+2026-12-22 | DATA-030 | CZĘŚCIOWO ROZWIĄZANE | Efekty gniazd
+Eksport zawiera po jednym wariancie wielu run. Wymagany ponowny import
+do wersji v4. Można potwierdzić pojedynczy rozpoznany stały efekt runy.
+Łączonych wartości ani podmiany runy nie rozliczamy automatycznie.

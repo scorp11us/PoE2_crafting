@@ -23,7 +23,7 @@ python -m poe2craft bows --ilvl 82
 
 ## Currency and materials
 
-The index uses 165 distinct English names from the Currency category of [Exiled Exchange 2 a025aeb](https://github.com/Kvan7/Exiled-Exchange-2/blob/a025aeb/dataParser/output/en/items.ndjson), excluding internal and Vaal-prefixed entries. The 343 distinct names include those 165 currencies, 43 omens (excluding Omen of Corruption), 120 entries from the SoulCore category and 6 bow alloys. [RePoE 6e752dd](https://github.com/repoe-fork/poe2/blob/6e752dd/data/base_items.json) adds seven other alloys, Altered Collarbone and Omen of Chaotic Effectiveness to the manual ledger. The index uses the EE2 spelling Omen of Putrefaction. Old ledger entries keep their original names. See [source notices](source-notices.txt). Some entries apply to other equipment or have disabled mechanics. Inclusion does not establish current drop availability.
+The index uses 165 distinct English names from the Currency category of [Exiled Exchange 2 a025aeb](https://github.com/Kvan7/Exiled-Exchange-2/blob/a025aeb/dataParser/output/en/items.ndjson), excluding internal and Vaal-prefixed entries. The 367 distinct names include those 165 currencies, 43 omens (excluding Omen of Corruption), 120 entries from the SoulCore category and 6 bow alloys. [RePoE 6e752dd](https://github.com/repoe-fork/poe2/blob/6e752dd/data/base_items.json) adds seven other alloys, Altered Collarbone and Omen of Chaotic Effectiveness to the manual ledger. The PoE-Craft socket pool supplies 24 additional names. The index uses the EE2 spelling Omen of Putrefaction. Old ledger entries keep their original names. See [source notices](source-notices.txt). Some entries apply to other equipment or have disabled mechanics. Inclusion does not establish current drop availability.
 
 | Mode | Coverage |
 |---|---|
@@ -75,3 +75,13 @@ python -m poe2craft currency examples/bow-magic.txt --action alchemy+sinistral_a
 python -m poe2craft currency examples/bow.txt --action perfect_exalt+greater_exaltation
 python -m poe2craft currency examples/bow.txt --action chaos+whittling
 ```
+
+## Socket effects and Jawbones
+
+Reimport the local reference export to create an importer v4 snapshot. Existing sessions retain their original snapshot. The additional pools are stored separately and never contribute to ordinary tier weights.
+
+Use **Socket effects** or `python -m poe2craft bow-effects socketable` to inspect 56 bow entries. The reference export contains one selected grade for many rune families. Check socket availability and restrictions in the game. The list excludes Aldur's Legacy because its effect requires a Unique item.
+
+After adding a rune or soul core, copy the updated bow and select **socket** with **Record result** or **Confirm last**. For the CLI use `python -m poe2craft observe 1 updated.txt --confirm socket`. The app checks for one new rune line or advanced rune block matching exactly one fixed effect in the export. Rarity, explicit modifiers and other effects must remain unchanged. The ledger records the matching name. Use that exact English name in rates or enter a price under **Other rates → Sockets**. Confirm only if the match is the augment actually used. Combined stats, replacements, upgrades and variable or unknown effects require manual review.
+
+Use **Desecration candidates** or `python -m poe2craft bow-effects desecrated` to inspect 17 special entries. For a Rare bow, preview `gnawed_jawbone`, `preserved_jawbone` or `ancient_jawbone` in the currency selector. Gnawed limits modifier levels to 64 and Ancient sets a minimum of 40. These are export filters. Sinistral and Dextral Necromancy restrict the side. The Liege, the Sovereign and the Blackblooded filter special candidates by Amanamu, Ulaman and Kurgal tags respectively. The ordinary list is separate and precedes any guarantee. No special candidate survives the Gnawed filter in this export. The data do not establish reveal probabilities or complete in-game availability. Jawbones support preview and manual expenses only.
