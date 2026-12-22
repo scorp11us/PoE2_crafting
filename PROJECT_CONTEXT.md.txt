@@ -292,3 +292,20 @@ Najpierw mechaniki currency i omenów dla łuków oraz optymalizacja CPU.
 Pierwsze wydanie Windows ma działać jako portable bez instalatora.
 Nakładka w grze ma być minimalistyczna. Wpis w katalogu wydatków nie
 oznacza obsługi mechaniki. Raportuj krótko i rozróżniaj podgląd od planera.
+
+### 17. Kontynuacja z telefonu
+
+Bieżąca nakładka Windows startuje z portable.py i używa poe2craft/quickbow.py.
+Buduj jeden PoE2-Bow.exe przez build-portable.ps1. Pełny warsztat desktop.py
+pozostaje osobnym trybem. Instrukcje budowania i testów są w README.md.
+
+- Plik craft-history.jsonl obok EXE zawiera prywatne obserwacje i podpowiedzi.
+  Pozostaje lokalnie. Kopia łuku nie potwierdza użytej waluty.
+- economy.py porównuje przyszłe koszty kontynuacji, naprawy i nowej bazy.
+  Naprawa obejmuje do dwóch ruchów na porównanie. Szanse są szacunkowe.
+- market.py odświeża waluty i esencje Scout co godzinę. base_market.py pobiera
+  mediany POE2WAY dla ligi i przedziału iLvl co trzy godziny. Ręczna cena ma pierwszeństwo.
+- recombinator/ to archiwalny eksport HTML do porównań. Mechanika pozostaje
+  wyłączona w planerze. Nie potwierdzono aktualności arkusza ani licencji.
+- W chmurze uruchom python -m unittest discover -s tests. Testy z POE_CRAFT_OUT
+  wymagają lokalnych danych referencyjnych, a test EXE wymaga Windows.
