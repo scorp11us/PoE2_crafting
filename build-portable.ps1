@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$target = 'portable-out/PoE2-Crafting'
+$target = 'portable-out/PoE2-Overlay'
 if (Test-Path $target) { throw 'Move the previous portable folder to protect saved sessions.' }
-python -m PyInstaller --windowed --onedir --name PoE2-Crafting --distpath portable-out --workpath portable-out/build --specpath portable-out --collect-data poe2craft portable.py
+python -m PyInstaller --windowed --onedir --name PoE2-Overlay --distpath portable-out --workpath portable-out/build --specpath portable-out --collect-data poe2craft portable.py
 if ($LASTEXITCODE) { throw 'Build failed' }
 python -m poe2craft --db "$target/poe2.sqlite3" import-reference "reference/PoE-Craft-main/PoE-Craft-main/scraper/out"
 if ($LASTEXITCODE) { throw 'Catalog import failed' }

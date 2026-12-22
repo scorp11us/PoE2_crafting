@@ -21,6 +21,11 @@ def main():
             if sys.argv[1:] == ["--self-test"]:
                 app.restore()
                 app.preview()
+                app.open_overlay()
+                root.update()
+                assert app.overlay.win.winfo_viewable()
+                assert "Dextral" in app.overlay.action.cget("text")
+                app.overlay.close()
                 root.update_idletasks()
                 root.destroy()
                 return 0

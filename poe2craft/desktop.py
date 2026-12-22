@@ -15,6 +15,7 @@ from .bow_profile import PROFILE
 from .omens import ADVISOR_OMENS, OPENING_OMENS, OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
+from .overlay import Overlay
 from .sessions import record_material, resume, confirm_last, history, ledger, observe, start
 
 
@@ -22,6 +23,7 @@ class Workbench:
     def __init__(self, root, db, snapshot=None):
         self.root, self.db = root, db
         self.snapshot = snapshot_info(db, snapshot)["id"]
+        self.overlay = self.overlay_position = None
         self.session = None
         self.last = None
         root.title("PoE2    /    Bow workshop")
@@ -165,7 +167,16 @@ class Workbench:
         self.sessions.pack(side="left")
         self.refresh()
         button(bar, "Resume", self.restore)
+        button(bar, "Nakładka", self.open_overlay)
         root.after(850, self.poll)
+
+    def open_overlay(self):
+        if not self.session:
+            raise ValueError("Najpierw wybierz Resume lub Start session.")
+        self.overlay = Overlay(self, resume(self.db, self.session)[2])
+
+    def refresh_overlay(self):
+        self.overlay.update(resume(self.db, self.session)[2])
 
     def refresh(self):
         ids = [row[0] for row in self.db.execute("SELECT id FROM craft_sessions ORDER BY id DESC")]
@@ -212,6 +223,8 @@ class Workbench:
             callback()
         except (ValueError, sqlite3.Error, tk.TclError) as exc:
             self.status.set(str(exc))
+            if self.overlay:
+                self.overlay.error(exc)
 
     def show(self, text):
         self.output.configure(state="normal")
@@ -380,6 +393,8 @@ class Workbench:
         self.action.current(0)
         self.replace(text)
         self.show(summary(result))
+        if self.overlay:
+            self.overlay.update(result)
         event = history(self.db, self.session)[-1]
         self.status.set(f"Session {self.session}  /  Step {event['step']}  /  "
                         f"{event['action'] or 'Change'} ({event['status']})")
@@ -403,8 +418,11 @@ class Workbench:
             except tk.TclError:
                 text = ""
             if text != self.last and text.startswith(("Item Class: Bows", "Item Class: Bow\n")):
-                self.last = text
                 self.run(lambda: self.record(text))
+                if text != self.last:
+                    self.watch.set(False)
+                    if self.overlay:
+                        self.overlay.header.config(text='Monitorowanie wyłączone')
         self.root.after(850, self.poll)
 
 

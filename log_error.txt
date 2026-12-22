@@ -282,3 +282,4 @@ Pozostałe omeny pierwszej operacji nadal wymagają ponownej oceny kopii.
 Windows portable | Running outside the project directory would miss the catalog.
 Resolve the database next to the executable and package a fresh import with a demo session.
 Verified the extracted EXE from TEMP via --self-test (exit 0).
+Overlay | Hide stale recommendations on failed reads and pending costs. Stop automatic monitoring after a rejected observation. Verified packaged window and demo action with --self-test.
