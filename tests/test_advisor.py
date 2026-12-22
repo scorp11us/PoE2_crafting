@@ -98,6 +98,55 @@ class BowTests(unittest.TestCase):
         self.assertEqual(balance["confirmed"], {"annul": 1, "sinistral_annulment": 1})
         self.assertIsNone(balance["remaining"])
 
+    def test_restart_counts_only_future_purchases(self):
+        text = bow("Rare", "Damage 2\nSpeed")
+        rates = dict(transmute=1, augment=1, annul="0.25")
+        result = self.plan(text, rates=rates, fresh_base_cost=1, base_cost=50)
+        comparison = result["restart"]
+        # The fresh route costs 1 + 1 + 1/2 per attempt, succeeding with probability 1/3.
+        self.assertAlmostEqual(comparison["restart_cost"], 7.5)
+        self.assertEqual(comparison["restart_plan"], ["transmute", "augment"])
+        attempt, = comparison["alternatives"]
+        # Half of annulments clear Damage. Only those get a 1/3 Exalted roll.
+        self.assertEqual(attempt["follow_up"], {"restart": .5, "exalt": .5})
+        self.assertAlmostEqual(attempt["repair_success"], 1/6)
+        self.assertAlmostEqual(attempt["repair_spend"], .75)
+        self.assertAlmostEqual(attempt["expected_cost"], 7)
+        self.assertEqual(comparison["lowest_cost"], "annul")
+        self.assertIn("first action over budget", summary(result))
+        self.assertIsNone(result["best_repair"])
+        pick = self.plan(text, rates=rates, fresh_base_cost=1, budget="1.25")["best_repair"]
+        self.assertEqual(pick["first"], "annul")
+        self.assertAlmostEqual(pick["probability"], 1/6)
+        self.assertEqual(pick["follow_up"], {"stop": 0.5, "exalt": 0.5})
+        self.assertIsNone(self.plan(text, rates=rates, budget="1.249")["best_repair"])
+        rates["annul"] = 10
+        result = self.plan(text, rates=rates, fresh_base_cost=1)
+        self.assertEqual(result["restart"]["lowest_cost"], "restart")
+
+    def test_budget_after_repair_without_restart_price(self):
+        text = bow("Rare", "Damage 2\nSpeed")
+        config = dict(self.config, rates=dict(annul="0.25", chaos=2))
+        session, report = start(self.db, self.snapshot, text, config)
+        self.assertNotIn("restart", report)
+        self.assertAlmostEqual(report["best_repair"]["probability"], 1/6)
+        self.assertEqual(report["best_repair"]["cost"], 1.25)
+        changed = observe(self.db, session, bow("Rare", "Damage 3\nSpeed"))
+        self.assertNotIn("best_repair", changed)
+        confirm_last(self.db, session, "chaos")
+        report = resume(self.db, session)[2]
+        self.assertEqual(report["ledger"]["remaining"], 0)
+        self.assertIsNone(report["best_repair"])
+
+    def test_restart_unavailable_or_disabled(self):
+        text = bow("Rare", "Damage 2\nSpeed")
+        self.assertNotIn("restart", self.plan(text))
+        self.assertIn("unavailable", self.plan(text, rates={}, fresh_base_cost=1)["restart"])
+        with self.assertRaises(ValueError):
+            self.plan(text, fresh_base_cost=-1)
+        with self.assertRaises(ValueError):
+            self.plan(text, essences=["unknown"])
+
     def test_exact_two_goals(self):
         report = self.plan(bow())
         routes = {tuple(s["plan"]): s for s in report["strategies"]}
@@ -183,8 +232,12 @@ class BowTests(unittest.TestCase):
         ui.mod.current(list(ui.mods).index("Speed"))
         ui.add()
         ui.preview()
+        ui.fields["Fresh"].insert(0, "0.5")
+        ui.essences["battle"].set(True)
         ui.omens["dextral_exaltation"].set(True)
         ui.begin()
+        ui.essences["battle"].set(False)
+        ui.fields["Fresh"].delete(0, "end")
         ui.omens["dextral_exaltation"].set(False)
         ui.watch.set(True)
         root.clipboard_clear()
@@ -197,6 +250,8 @@ class BowTests(unittest.TestCase):
         ui.restore()
         self.assertFalse(ui.watch.get())
         self.assertTrue(ui.omens["dextral_exaltation"].get())
+        self.assertTrue(ui.essences["battle"].get())
+        self.assertEqual(ui.fields["Fresh"].get(), "0.5")
         self.assertIn("Required goals met", ui.output.get("1.0", "end"))
 
 

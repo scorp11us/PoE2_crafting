@@ -9,7 +9,9 @@ from .bow_profile import PROFILE
 from .bows import DISPUTED
 from .currency import FLOORS, ROLLS, TRACKABLE
 from .omens import COMBINATIONS, OMENS, expand_prices, label as action_label, variants
+from .restart import budget_pick, compare_repairs
 from .recovery import _fits, recovery_options
+from .essences import ESSENCES, essence_row, upgrades
 from .costs import _amount, _budget_probability
 
 SUPPORTED_CLASSES = {"Bows"}
@@ -68,7 +70,6 @@ def _paths(rarity, free):
 
 def _evaluate(plan, pools, limits, required, present, prices, base, budget, goals):
     # States share the same future when slot counts, excluded families and goals agree.
-    targets = {key for a in plan for key in pools[a] if key[2] & required}
     states = {(0, frozenset(), present): 1.0}
     successes, misses = [], defaultdict(float)
     total_cost = base
@@ -80,8 +81,9 @@ def _evaluate(plan, pools, limits, required, present, prices, base, budget, goal
     for i, action in enumerate(plan):
         after = defaultdict(float)
         orb = action.split("+")[0]
-        free = limits[ROLLS[orb][2]]
+        free = limits["rare" if orb in ESSENCES else ROLLS[orb][2]]
         pool = pools[action]
+        targets = {key for future in plan[i+1:] for key in pools[future] if key[2] & required}
         reached = hits = failed = 0.0
         for (prefixes, blocked, mask), mass in states.items():
             available = (free[0] > prefixes, free[1] > i - prefixes)
@@ -129,6 +131,9 @@ def _evaluate(plan, pools, limits, required, present, prices, base, budget, goal
             successes.append((total_cost, hits))
         steps.append(dict(action=action, reach=reached, first_success=hits))
         states = after
+    # A shorter prefix already covers every attainable success in this case.
+    if not steps[-1]["first_success"]:
+        return None
     failures = list(misses.items())
     total = sum(w for _, w in successes)
     if total > 1:
@@ -146,7 +151,15 @@ def _evaluate(plan, pools, limits, required, present, prices, base, budget, goal
     return result
 
 
-def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard", omens=None):
+def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",
+           omens=None, fresh_base_cost=None, essences=None):
+    if essences is None:
+        essences = []
+    if not isinstance(essences, list) or any(not isinstance(e, str) or e not in ESSENCES for e in essences):
+        raise ValueError("Choose supported bow essence IDs")
+    essences = list(dict.fromkeys(essences))
+    if fresh_base_cost is not None:
+        _amount(fresh_base_cost)
     if omens is None:
         omens = []
     if not isinstance(omens, list) or any(not isinstance(o, str) or o not in OMENS for o in omens):
@@ -171,6 +184,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     base = _amount(base_cost)
     funds = None if budget is None else _amount(budget)
     catalog = normal_pool(db, snapshot, item["base_id"], 2**63 - 1)
+    raw_goals = goals
     goals = _goals(catalog, goals)
     required = sum(1 << i for i, g in enumerate(goals) if g["priority"] == "required")
 
@@ -203,6 +217,8 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     result["warnings"] = []
     if omens:
         result["warnings"].append("Comparing up to one directional omen per plan. Recheck after each roll.")
+    if essences:
+        result["warnings"].append("Essence guarantees refer to the modeled tier only. Check in-game eligibility.")
     if item["base"] in DISPUTED:
         result["warnings"].append("Conflicting base stats across exports. Check the displayed weapon.")
     if any(r["group_id"] == "CriticalStrikeChanceIncrease" and flag(r) for r in catalog):
@@ -228,6 +244,15 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         if omen in omens and orb in ROLLS:
             side = int(OMENS[omen][1] == "suffix")
             pools[code] = {k: w for k, w in pools[orb].items() if k[0] == side}
+    enabled = []
+    if item["rarity"] in ("normal", "magic"):
+        for code in essences:
+            row = essence_row(db, snapshot, item["item_level"], rows, code)
+            if row:
+                pools[code] = {(0, frozenset(row["families"]), flag(row)): 1}
+                enabled.append(code)
+            else:
+                result["warnings"].append(f"{ESSENCES[code][0]} unavailable. Check group, level and extras.")
     needed = [choices[1 << i] for i, g in enumerate(goals)
               if not g["met"] and g["priority"] == "required"]
     if not _fits(needed, dict(enumerate(limits["rare"])), frozenset()):
@@ -235,16 +260,29 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
             result["recovery"] = recovery_options(
                 db, snapshot, text, item, catalog, flag, required, present, grade, omens,
                 prices, None if funds is None else funds - base)
+            fresh = None
+            if fresh_base_cost is not None:
+                blank = f"Rarity: Normal\n{item['base_id']}\n--------\nItem Level: {item['item_level']}"
+                fresh = advise(db, snapshot, blank, raw_goals, rates=rates, base_cost=fresh_base_cost,
+                               grade=grade, omens=omens, essences=essences)
+            result.update(compare_repairs(db, snapshot, text, item, catalog, flag, required,
+                                          grade, omens, prices, result["recovery"], fresh))
+            budget_pick(result, None if funds is None else funds - base)
         return dict(result, status="blocked")
+    seen_routes = set()
     for plan in _paths(item["rarity"], {r: sum(v) for r, v in limits.items()}):
         if len(plan) < len(needed):
             continue
         for variant in (("standard", "greater", "perfect") if grade == "compare" else (grade,)):
             actions = plan if variant == "standard" else [variant + "_" + a for a in plan]
-            for route in variants(actions, omens):
-                strategy = _evaluate(route, pools, limits, required, present, prices, base, funds, goals)
-                if strategy and strategy["probability"]:
-                    result["strategies"].append(strategy)
+            for upgraded in upgrades(actions, enabled):
+                for route in variants(upgraded, omens):
+                    if tuple(route) in seen_routes:
+                        continue
+                    seen_routes.add(tuple(route))
+                    strategy = _evaluate(route, pools, limits, required, present, prices, base, funds, goals)
+                    if strategy and strategy["probability"]:
+                        result["strategies"].append(strategy)
     strategies = result["strategies"]
     if not strategies:
         return dict(result, status="blocked")
@@ -294,7 +332,7 @@ def summary(report):
                      f"Unpriced or unconfirmed steps: {ledger['pending']}")
         if ledger["remaining"] is not None:
             lines.append(f"Remaining budget: {ledger['remaining']:g} Ex")
-        lines.append("Repeat costs omitted after a change. Replacement price unknown.")
+        lines.append("Repeat costs for copies of this intermediate bow are unknown.")
     lines.append("Goals")
     for g in report["goals"]:
         mark = "Met" if g["met"] else "Open"
@@ -303,6 +341,39 @@ def summary(report):
     if report["status"] != "ready":
         lines.append("Required goals met. Stop." if report["status"] == "complete" else
                      "No add-only route. Check item level, occupied slots and families.")
+        if "best_repair" in report:
+            pick = report["best_repair"]
+            if pick:
+                lines.append(f"Best finish in up to two rolls within budget: {action_label(pick['first'])} first")
+                lines.append(f"Up to {pick['cost']:g} Ex • {pick['probability']:.5%} to finish without restart")
+                labels = {"complete": "Goals met", "stop": "No affordable finishing move"}
+                lines.append("After the first roll • share of outcomes by next action")
+                for code, mass in sorted(pick["follow_up"].items(), key=lambda pair: -pair[1]):
+                    name = labels[code] if code in labels else action_label(code)
+                    lines.append(f"    {name}   {mass:.5%}")
+            else:
+                lines.append("No priced two-roll finish fits the remaining budget.")
+        if "restart" in report:
+            comparison = report["restart"]
+            lines.append("Future costs only • priced routes • unlimited budget • estimates")
+            if "unavailable" in comparison:
+                lines.append(comparison["unavailable"])
+            else:
+                lines.append(f"Fresh Normal bow: {comparison['restart_cost']:.2f} Ex expected to finish")
+                lines.append("Repeat from fresh: " + " → ".join(comparison["restart_plan"]))
+                if comparison["alternatives"]:
+                    too_expensive = {o["action"] for o in report["recovery"] if o["affordable"] is False}
+                    choice = comparison["lowest_cost"]
+                    if choice in too_expensive:
+                        lines.append(f"Lowest expected cost: {choice} (first action over budget)")
+                    else:
+                        lines.append("Lowest expected cost starts with: " + choice)
+                    lines.append("Up to two repairs, then restart if unfinished:")
+                    for r in comparison["alternatives"]:
+                        lines.append(f"{r['first']}   finish before restart {r['repair_success']:.5%}"
+                                     f"   expected total {r['expected_cost']:.2f} Ex")
+                else:
+                    lines.append("No priced recovery route to compare.")
         if report.get("recovery"):
             lines.append("One-step recovery. Open means compatible slots and families for future additions.")
             lines.append("Removal risk concerns a met required goal, even if rerolled.")
@@ -314,7 +385,7 @@ def summary(report):
                 lines.append(f"{action_label(option['action'])}   {price}")
                 lines.append(f"Finish {option['complete']:.5%}   Open {option['open']:.4%}   "
                              f"Still blocked {option['blocked']:.4%}   Removal risk {option['risk']:.4%}")
-            lines.append("Recheck the bow after one operation. No automatic restart assumed.")
+            lines.append("Copy the bow again after one operation to update the plan.")
         return "\n".join(lines)
     best = report["strategies"][0]
     if "affordable" in report:

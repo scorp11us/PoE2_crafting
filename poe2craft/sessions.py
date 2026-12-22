@@ -6,7 +6,9 @@ from fractions import Fraction
 
 from .omens import COMBINATIONS, OMENS, expand_prices
 from .advisor import advise
+from .essences import ESSENCES
 from .recovery import recovery_rank
+from .restart import budget_pick
 from .costs import _amount
 from .analysis import analyze_item
 from .currency import PARENT, CHAOS, TRACKABLE, preview, catalog
@@ -58,7 +60,9 @@ def _transition(db, snapshot, previous_text, old, new, confirm):
             return (row["mod_id"], row["tier"]) == value[:2]
 
         valid = False
-        if confirm in PARENT:
+        if confirm in ESSENCES:
+            valid = action == "regal" and matches(view["outcomes"][0], added[0])
+        elif confirm in PARENT:
             valid = PARENT[confirm] == action and any(matches(r, added[0]) for r in view["outcomes"])
         elif unchanged and confirm == "alchemy":
             valid = new["rarity"] == "rare" and len(after) == 4 and not any(m[-1] for m in after)
@@ -102,7 +106,8 @@ def observe(db, session, text, confirm=None):
 
 def _current(db, snapshot, text, config):
     report = advise(db, snapshot, text, config["goals"], grade=config.get("grade", "standard"),
-                    omens=config.get("omens"))
+                    omens=config.get("omens"), rates=config.get("rates"),
+                    fresh_base_cost=config.get("fresh_base_cost"), essences=config.get("essences"))
     # Copies of an intermediate state have no known price.
     report.pop("cheapest", None)
     for strategy in report["strategies"]:
@@ -113,6 +118,7 @@ def _current(db, snapshot, text, config):
 def _balance(db, session, report, config):
     report["ledger"] = ledger(db, session)
     remaining = report["ledger"]["remaining"]
+    budget_pick(report, remaining)
     rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
     for option in report.get("recovery", []):
         price = rates.get(option["action"])

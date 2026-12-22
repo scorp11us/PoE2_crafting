@@ -24,7 +24,7 @@ Replace 1 with the printed session ID. Omit the summary flag on advise for per-s
 
 See [currency coverage and the bow audit](bow-audit.md) for graded currency comparisons, single-action previews, material expenses and source conflicts.
 
-Only ordinary, non-unique Bows are enabled. The model enumerates legal prefixes of plans using Transmutation, Augmentation, Regal and Exalted Orbs. These add one affix each. The model preserves existing affixes. It excludes rerolls, omens, essences, special currency variants, final DPS targets and rolls within tiers. The minimum item level tests family and slot compatibility of the required goals on a fresh base with the same slot adjustments.
+Only ordinary, non-unique Bows are enabled. The model enumerates legal prefixes of plans using Transmutation, Augmentation, Regal and Exalted Orbs. These add one affix each. The model preserves existing affixes. Optional grades, directional omens and [four essence upgrades](restart.md#optional-magic-to-rare-upgrades) extend these plans. Final DPS targets and numeric rolls within tiers are outside the model. The minimum item level tests family and slot compatibility of the required goals on a fresh base with the same slot adjustments.
 
 Each transition uses the eligible tier weight divided by the total eligible weight. States with the same prefix count, blocked families and completed goals share future transitions at a given step. The calculation propagates floating-point probability mass without sampling. It stops on success, lack of rolls, an unreachable required goal or plan exhaustion. It compares fixed plans and replans after each observation. It cannot certify global optimality over other mechanics.
 
@@ -71,7 +71,7 @@ The example prices are fictional. The wrong projectile skill tier blocks T1. Rem
 - **Still blocked** is the remaining probability. These three outcomes are mutually exclusive.
 - **Removal risk** overlaps those outcomes. It counts removal of any currently met required modifier even if the replacement restores it. Fractured modifiers are excluded.
 
-The list omits actions with no path to open or complete, empty eligible pools or missing replacement weights. Known over-budget choices appear last. Within each group the order favors lower removal risk, then immediate completion, then opening a path. Costs cover only this operation. Unknown prices are shown explicitly. A new copy is required before planning the next step. This does not optimize repeated removal chains.
+The list omits actions with no path to open or complete, empty eligible pools or missing replacement weights. Known over-budget choices appear last. Within each group the order favors lower removal risk, then immediate completion, then opening a path. Costs cover only this operation. Unknown prices are shown explicitly. A known budget enables a separate two-operation comparison. Enter **Fresh** to also compare the expected cost of starting again with a Normal bow. See [repair and replacement assumptions](restart.md).
 
 Use **Record result** with the orb and optional omen or **Confirm last** after a clipboard change. Confirmation checks the transition against eligible removals and replacements. An identical item copy cannot establish consumption. A copy without any explicit mods on a rare bow still fails ordinary item validation.
 

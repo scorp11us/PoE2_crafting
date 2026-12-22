@@ -8,6 +8,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from .advisor import advise, summary
 from .bows import bow_list, SHORT
+from .essences import ESSENCES
 from .omens import OMENS, COMBINATIONS
 from .currency import TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
@@ -54,6 +55,11 @@ class Workbench:
             menu.add_cascade(label=label, menu=sub)
             for value in values:
                 sub.add_radiobutton(label=value.title(), variable=variable, value=value)
+        self.essences = {key: tk.BooleanVar() for key in ESSENCES}
+        essence_menu = tk.Menu(menu, tearoff=False)
+        menu.add_cascade(label="Advisor essences", menu=essence_menu)
+        for key, enabled in self.essences.items():
+            essence_menu.add_checkbutton(label=ESSENCES[key][0], variable=enabled)
         self.omens = {key: tk.BooleanVar() for key in OMENS}
         submenu = tk.Menu(menu, tearoff=False)
         menu.add_cascade(label="Advisor omens", menu=submenu)
@@ -108,7 +114,7 @@ class Workbench:
         self.listbox.pack(fill="x")
         bar = row("03    Exalted prices     /     leave unknown rates blank")
         self.fields = {}
-        for label in ("Base", "Budget", "Transmute", "Augment", "Regal"):
+        for label in ("Base", "Budget", "Transmute", "Augment", "Regal", "Fresh"):
             cell = ttk.Frame(bar)
             cell.pack(side="left", padx=3)
             ttk.Label(cell, text=label).pack()
@@ -156,6 +162,8 @@ class Workbench:
         self.last = text
         self.replace(text)
         self.grade.set(config.get("grade", "standard"))
+        for key, enabled in self.essences.items():
+            enabled.set(key in (config.get("essences") or []))
         for key, enabled in self.omens.items():
             enabled.set(key in (config.get("omens") or []))
         self.extra_rates = {k: v for k, v in (config.get("rates") or {}).items()
@@ -164,7 +172,7 @@ class Workbench:
         self.listbox.delete(0, "end")
         for goal in report["goals"]:
             self.listbox.insert("end", f"{goal['priority']}  {goal.get('tier', 'Any')}  {goal['label']}")
-        values = {"Base": config.get("base_cost", 0), "Budget": config.get("budget"),
+        values = {"Fresh": config.get("fresh_base_cost"), "Base": config.get("base_cost", 0), "Budget": config.get("budget"),
                   **{k.title(): v for k, v in (config.get("rates") or {}).items()}}
         for name, field in self.fields.items():
             field.delete(0, "end")
@@ -212,8 +220,8 @@ class Workbench:
         for key, name in (names | TRACKABLE).items():
             if key in ("transmute", "augment", "regal", "exalt"):
                 continue
-            row = len(fields) % 12 + 1
-            column = 2 * (len(fields) // 12)
+            row = len(fields) % 14 + 1
+            column = 2 * (len(fields) // 14)
             ttk.Label(popup, text=name).grid(row=row, column=column, sticky="w", padx=8)
             field = ttk.Entry(popup, width=14)
             field.grid(row=row, column=column+1, padx=8)
@@ -228,7 +236,7 @@ class Workbench:
             popup.destroy()
 
         ttk.Button(popup, text="Apply", command=lambda: self.run(apply)).grid(
-            row=13, columnspan=4, pady=8)
+            row=15, columnspan=4, pady=8)
         popup.grab_set()
 
     def expense(self):
@@ -292,8 +300,10 @@ class Workbench:
     def inputs(self):
         fields = {k: v.get().strip() for k, v in self.fields.items()}
         return self.text.get("1.0", "end-1c"), dict(
+            essences=[key for key, enabled in self.essences.items() if enabled.get()],
             omens=[key for key, enabled in self.omens.items() if enabled.get()],
-            goals=self.goals, grade=self.grade.get(), base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
+            goals=self.goals, grade=self.grade.get(), fresh_base_cost=fields.pop("Fresh") or None,
+            base_cost=fields.pop("Base"), budget=fields.pop("Budget") or None,
             rates=self.extra_rates | {k.lower(): v for k, v in fields.items() if v})
 
     def preview(self):

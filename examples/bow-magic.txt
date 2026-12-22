@@ -1,0 +1,8 @@
+Item Class: Bows
+Rarity: Magic
+Dualstring Bow
+--------
+Item Level: 82
+--------
+{ Suffix Modifier (Tier: 1) }
+18% increased Attack Speed

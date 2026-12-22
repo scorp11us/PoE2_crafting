@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from .analysis import ACTIONS, eligible_tiers, prepare_item, slots
 from .catalog import normal_pool
+from .essences import ESSENCES, essence_row
 
 ROLLS = dict(ACTIONS)
 FLOORS = dict.fromkeys(ACTIONS, 0)
@@ -20,7 +21,8 @@ CHAOS = {"chaos": 0, "greater_chaos": 35, "perfect_chaos": 50}
 SPECIAL = {"alchemy": "Orb of Alchemy", "annul": "Orb of Annulment",
            "fracture": "Fracturing Orb", "divine": "Divine Orb",
            **{k: k.replace("_", " ").title() + " Orb" for k in CHAOS}}
-TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL}
+TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL,
+             **{k: v[0] for k, v in ESSENCES.items()}}
 
 
 class UnavailableRoll(ValueError):
@@ -83,6 +85,13 @@ def preview(db, snapshot, text, action, side=None):
                   outcomes=[], branches=[])
     rarity = item["rarity"]
     changes = item["slot_adjustments"]
+    if action in ESSENCES:
+        row = essence_row(db, snapshot, item["item_level"], pool, action)
+        if rarity != "magic" or row is None or slots("rare", changes, item["matched_counts"])["prefix"] <= 0:
+            raise ValueError("Requires a compatible Magic bow, sufficient level and matching extras.json")
+        return dict(result, model="Magic to Rare. Fixed modifier tier, not fixed numeric rolls.",
+                    outcomes=[dict(mod_id=row["mod_id"], tier=row["tier"], affix="prefix",
+                                   probability=1.0, ranges=row["ranges"], template=row["template"])])
     if action in ROLLS:
         _, source, target = ROLLS[action]
         if source != rarity:
@@ -136,7 +145,7 @@ def catalog():
     for name in sorted(names + materials):
         action = by_name.get(name)
         mode = "manual ledger"
-        if action in ROLLS:
+        if action in ROLLS or action in ESSENCES:
             mode = "advisor and preview"
         elif action == "divine":
             mode = "value ranges"

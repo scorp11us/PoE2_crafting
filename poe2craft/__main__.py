@@ -227,8 +227,10 @@ def main():
                 snapshot = snapshot_info(db, args.snapshot)["id"]
                 text = args.file.read_text(encoding="utf-8-sig")
                 config = json.loads(args.config.read_text(encoding="utf-8-sig"))
-                if not isinstance(config, dict) or "goals" not in config or set(config) - {"goals", "rates", "budget", "base_cost", "grade", "omens"}:
-                    raise ValueError("Expected goals and optional rates, budget and base_cost")
+                fields = {"goals", "rates", "budget", "base_cost", "grade", "omens",
+                          "fresh_base_cost", "essences"}
+                if not isinstance(config, dict) or "goals" not in config or set(config) - fields:
+                    raise ValueError("Expected goals and supported advisor settings")
                 if args.start:
                     session, result = start(db, snapshot, text, config)
                     result["session"] = session

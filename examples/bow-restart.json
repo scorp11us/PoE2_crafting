@@ -1,0 +1,34 @@
+{
+  "goals": [
+    {
+      "mod": "LocalPhysicalDamagePercent",
+      "tier": 1
+    },
+    {
+      "mod": "IncreasedAttackSpeed",
+      "tier": 1
+    },
+    {
+      "mod": "IncreaseSocketedGemLevel",
+      "tier": 1
+    }
+  ],
+  "grade": "compare",
+  "omens": [
+    "dextral_annulment",
+    "dextral_erasure"
+  ],
+  "rates": {
+    "annul": 2,
+    "chaos": 1,
+    "greater_chaos": 3,
+    "perfect_chaos": 6,
+    "dextral_annulment": 4,
+    "dextral_erasure": 3,
+    "transmute": "0.02",
+    "augment": "0.05",
+    "regal": "0.2"
+  },
+  "budget": 8,
+  "fresh_base_cost": "0.5"
+}

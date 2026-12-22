@@ -1,0 +1,10 @@
+{
+  "goals": [
+    {"mod": "IncreasedAttackSpeed", "tier": 1},
+    {"mod": "IncreasedAccuracy", "tier": 4}
+  ],
+  "essences": ["battle", "greater_battle"],
+  "rates": {"greater_battle": 3, "battle": 1, "regal": 0.5, "augment": 0.1},
+  "base_cost": 2,
+  "budget": 10
+}

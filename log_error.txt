@@ -134,3 +134,24 @@ Doradca oblicza jeden krok ratunkowy dla zablokowanego rzadkiego łuku.
 Odblokowanie oznacza zgodność miejsc i rodzin, bez gwarancji kolejnych
 losowań w wybranym budżecie. Kolejne kroki wymagają aktualnego opisu.
 Dalej — porównać koszt powtarzanych prób z kosztem nowej bazy.
+
+2026-12-22 | PLAN-016 | CZĘŚCIOWO ROZWIĄZANE | Ratowanie czy nowa baza
+Dla zablokowanego Rare doradca porównuje szansę ukończenia w budżecie
+w maksymalnie dwóch operacjach. Pole Fresh włącza osobne porównanie
+z powtarzaniem prób od nowej bazy Normal. Wydatki z przeszłości są
+odjęte od budżetu tylko raz. Brak ceny wyłącza dany wariant kosztowy.
+Otwarte pozostają dłuższe ciągi napraw i praktyczna weryfikacja wag.
+
+2026-12-22 | DATA-017 | OTWARTE | Niezgodne zakresy esencji
+PoE2DB zwróciło HTTP 403 dla Essence of Battle, Lesser Essence of
+Electricity i Chaos Orb. Eksporty dla Greater Essence of Haste podają
+różne zakresy (14–25 oraz 14–16). Do planowania dopuszczono opcjonalnie
+trzy wersje Battle i Lesser Electricity zgodne z tierami zwykłych modów.
+Próg tierLevel z Path of Building jest założeniem. Sprawdzić w grze
+minimalny poziom przedmiotu i efekty esencji. Źródła w docs/restart.md.
+
+2026-12-22 | PLAN-018 | ROZWIĄZANE | Zbędna esencja w planie
+Po Augmentation doradca uwzględniał słabszą esencję mimo braku szans
+na wymaganą celność T4 w ostatnim kroku. Teraz sprawdza tylko przyszłe
+pule i pomija plany bez nowych sukcesów na końcu. Test regresji
+wybiera Greater Essence of Battle od razu na examples/bow-magic.txt.

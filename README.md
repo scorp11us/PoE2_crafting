@@ -34,7 +34,11 @@ python -m poe2craft currencies
 python -m poe2craft advise examples/bow.txt examples/bow.json --summary
 python -m poe2craft advise examples/bow.txt examples/bow-omens.json --summary
 python -m poe2craft advise examples/bow-blocked.txt examples/bow-recovery.json --summary
+python -m poe2craft advise examples/bow-blocked.txt examples/bow-restart.json --summary
+python -m poe2craft advise examples/bow-magic.txt examples/bow-essences.json --summary
 ```
+
+See [bow repair and essence upgrades](docs/restart.md) for two-step completion chances within budget, the optional fresh-base comparison and four experimental Magic to Rare upgrades.
 
 The optional desktop smoke test requires Tk and a dedicated display. Set POE_TEST_TK=1 only on a test desktop because the test replaces clipboard contents. See the [issue log](log_error.txt) for known limitations.
 
