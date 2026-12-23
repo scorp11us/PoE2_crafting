@@ -99,7 +99,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if code in REPLACEMENTS or code.startswith("desecrated:"):
             key = int(row["affix"] == "suffix"), frozenset(row["families"]), flag(row)
             keys.setdefault(key, 1 << len(keys))
-            if code in costs or (key[2] and any(k.startswith(code + "+") for k in unpriced)):
+            if code in costs or code in unpriced or (key[2] and any(k.startswith(code + "+") for k in unpriced)):
                 special[code] = key
     side_masks = [0, 0]
     conflicts = {}

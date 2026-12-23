@@ -147,6 +147,8 @@ def recommendation(report, english=False):
                 chance = route["next_goal_odds"][missing[0]]
                 hint = tr("Next roll", "Następny rzut") + " ≈ " + _chance(chance, 3) + "   ·   " + hint
                 break
+    if plan["first"].partition("+")[0] in REPLACEMENTS:
+        hint = tr("Replaces a modifier.", "Zastępuje jeden mod.") + "\n" + hint
     if plan.get("removal_risk"):
         risk = _chance(plan["removal_risk"], 2)
         hint = tr("Goal loss risk", "Ryzyko utraty celu") + f" {risk}\n" + hint

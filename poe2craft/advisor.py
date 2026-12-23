@@ -325,6 +325,10 @@ def update_adaptive(db, report, config, prices, remaining):
                                enabled, prices, remaining, left, repairs, unpriced=unpriced)
     active = {e["matches"][0]["mod_id"] for e in item["explicit"]}
     targets = {k for g in report["goals"] if not g["met"] for k in g["ids"] if k in REPLACEMENTS}
+    # Only ordinary replacements explicitly targeted on a Rare bow. Never
+    # substitute fictitious prices for an unknown cost in budgeted plans.
+    if config.get("overlay_options") and remaining is None and item["rarity"] == "rare":
+        unpriced.update(targets)
     extra = {code.partition("+")[0] for code in unpriced} & targets
     if REPLACEMENTS.keys() & (prices.keys() | active | extra):
         rows.extend(r for r in replacement_rows(db, snapshot, item["item_level"])
