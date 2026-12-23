@@ -12,7 +12,8 @@ from .omens import COMBINATIONS
 from .sessions import start, observe, history as session_history, ledger, record_material
 from .analysis import ACTIONS, analyze_item
 from .bows import overview
-from .currency import PREVIEWS, coverage, TRACKABLE, catalog, preview, effects
+from .currency import (PREVIEWS, SUPPORT, CONFIGURATION, coverage, TRACKABLE, catalog,
+                       filter_catalog, preview, effects)
 from .catalog import normal_pool, snapshot_info
 from .costs import plan_cost, cost_summary
 from .database import open_catalog
@@ -153,7 +154,11 @@ def main():
     listings = commands.add_parser("listings", help="Summarize manually collected asking prices offline")
     listings.add_argument("file", type=Path)
     listings.add_argument("--summary", action="store_true")
-    commands.add_parser("currencies", help="List currency coverage").add_argument("--summary", action="store_true")
+    currencies = commands.add_parser("currencies", help="List currency coverage")
+    currencies.add_argument("--summary", action="store_true")
+    currencies.add_argument("--search", default="")
+    currencies.add_argument("--support", choices=SUPPORT, default="all")
+    currencies.add_argument("--status", choices=CONFIGURATION, default="all")
     bows = commands.add_parser("bows", help="Compare bow bases")
     bows.add_argument("--ilvl", type=int, default=82)
     materials = commands.add_parser("effects", help="Inspect bow essences and alloys")
@@ -201,7 +206,8 @@ def main():
     try:
         with open_catalog(args.db) as db:
             if args.command == "currencies":
-                print(json.dumps(coverage(db) if args.summary else list(catalog(db)), indent=2))
+                rows = filter_catalog(catalog(db), args.search, args.support, args.status)
+                print(json.dumps(coverage(rows=rows) if args.summary else list(rows), indent=2))
                 return
             if args.command == "bows":
                 print(json.dumps(list(overview(db, snapshot_info(db, args.snapshot)["id"], args.ilvl)), indent=2))

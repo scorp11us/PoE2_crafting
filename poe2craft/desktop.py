@@ -13,7 +13,8 @@ from .guaranteed import REPLACEMENTS, replacement_rows
 from .essences import ESSENCES, REFERENCE
 from .bow_profile import PROFILE
 from .omens import ADVISOR_OMENS, OPENING_OMENS, OMENS, COMBINATIONS
-from .currency import PREVIEWS, coverage, TRACKABLE, catalog, preview, preview_summary, effects
+from .currency import (PREVIEWS, SUPPORT, CONFIGURATION, TRACKABLE, catalog,
+                       filter_catalog, preview, preview_summary, effects)
 from .catalog import normal_pool, snapshot_info
 from .overlay import Overlay
 from .analysis import analyze_item
@@ -89,10 +90,7 @@ class Workbench:
         for code, name in PREVIEWS.items():
             finishing.add_command(label=name, command=lambda c=code: self.run(lambda: self.finishing_preview(c)))
         menu.add_command(label="Base details", command=lambda: self.run(self.details))
-        menu.add_command(label="Currency index", command=lambda: self.show(
-            "Index {total}   /   Planner {planner}   /   Manual only {manual_only}\n\n".format(**coverage(self.db)) +
-            "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog(self.db))))
-        menu.add_command(label="Preview selected currency", command=lambda: self.run(self.currency))
+        menu.add_command(label="Currency index", command=lambda: self.run(self.currency_index))
         menu.add_command(label="Socket effects", command=lambda: self.run(lambda: self.special("socketable")))
         menu.add_command(label="Desecration candidates", command=lambda: self.run(lambda: self.special("desecrated")))
         menu.add_command(label="Essences and alloys", command=lambda: self.run(self.effects))
@@ -309,7 +307,61 @@ class Workbench:
             row=2, column=0, pady=8)
         popup.grab_set()
 
-    def expense(self):
+    def currency_index(self):
+        rows = list(catalog(self.db))
+        popup = tk.Toplevel(self.root)
+        popup.title("Currency index")
+        bar = ttk.Frame(popup, padding=8)
+        bar.pack(fill="x")
+        search = tk.StringVar(popup)
+        support = tk.StringVar(popup, "all")
+        status = tk.StringVar(popup, "all")
+        ttk.Label(bar, text="Name").pack(side="left")
+        entry = ttk.Entry(bar, textvariable=search)
+        entry.pack(side="left", fill="x", expand=True, padx=6)
+        for label, variable, choices in (("Support", support, SUPPORT), ("Configuration", status, CONFIGURATION)):
+            ttk.Label(bar, text=label).pack(side="left")
+            ttk.Combobox(bar, textvariable=variable, values=choices, state="readonly",
+                         width=11).pack(side="left", padx=6)
+        count = ttk.Label(bar, width=12)
+        count.pack(side="left")
+        columns = {"Name": 260, "Support": 260, "Source": 100, "Configuration": 120}
+        table = ttk.Treeview(popup, columns=list(columns), show="headings", height=16, selectmode="browse")
+        for key, width in columns.items():
+            table.heading(key, text=key)
+            table.column(key, width=width)
+        scroll = ttk.Scrollbar(popup, command=table.yview)
+        scroll.pack(side="right", fill="y")
+        table.configure(yscrollcommand=scroll.set)
+        table.pack(fill="both", expand=True)
+
+        def refresh(*_):
+            table.delete(*table.get_children())
+            for row in filter_catalog(rows, search.get(), support.get(), status.get()):
+                table.insert("", "end", iid=row["name"], values=(
+                    row["name"], row["mode"], row["source"], row["configuration_status"]))
+            count.configure(text=f"{len(table.get_children())} / {len(rows)}")
+
+        for variable in (search, support, status):
+            variable.trace_add("write", refresh)
+
+        session = self.session
+
+        def use_selected(event):
+            if self.session != session:
+                popup.title("Session changed. Reopen the index to log expenses.")
+            elif table.selection():
+                self.expense(table.selection()[0])
+
+        if self.session:
+            table.bind("<Return>", use_selected)
+            table.bind("<Double-1>", use_selected)
+            popup.title("Currency index   /   Enter to open expense form")
+        refresh()
+        entry.focus_set()
+        return popup
+
+    def expense(self, selected=""):
         if not self.session:
             raise ValueError("Start a session first")
         session = self.session
@@ -317,6 +369,7 @@ class Workbench:
         popup.title(f"Additional expense  /  session {session}")
         ttk.Label(popup, text="Only add costs not already recorded. This will not change the bow.").pack(padx=15, pady=10)
         currency = ttk.Combobox(popup, values=[e["name"] for e in catalog(self.db)], width=43, state="readonly")
+        currency.set(selected)
         currency.pack()
         ttk.Label(popup, text="Quantity").pack()
         quantity = ttk.Entry(popup)

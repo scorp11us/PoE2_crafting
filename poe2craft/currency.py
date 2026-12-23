@@ -363,10 +363,29 @@ PLANNING_MODES = ("advisor and preview", "adaptive repair and preview", "recover
                 "directional advisor and preview", "first action and preview")
 
 
-def coverage(db=None):
+SUPPORT = ("all", "planner", "additional", "manual")
+CONFIGURATION = ("all", "pending", "draft")
+
+
+def filter_catalog(rows, search="", support="all", status="all"):
+    """Match all words in any order, with independent support and draft filters."""
+    if support not in SUPPORT or status not in CONFIGURATION:
+        raise ValueError("Invalid currency filter")
+    words = search.casefold().split()
+    for row in rows:
+        group = ("planner" if row["planner"] else
+                 "manual" if row["mode"] == "manual ledger" else "additional")
+        if support not in ("all", group) or status not in ("all", row["configuration_status"]):
+            continue
+        name = row["name"].casefold()
+        if all(word in name for word in words):
+            yield row
+
+
+def coverage(db=None, *, rows=None):
     """Count names once, including non-bow materials in the overall index."""
     from collections import Counter
-    counts = Counter(row["mode"] for row in catalog(db))
+    counts = Counter(row["mode"] for row in (catalog(db) if rows is None else rows))
     return dict(total=sum(counts.values()), planner=sum(counts[m] for m in PLANNING_MODES),
                 manual_only=counts["manual ledger"], modes=dict(counts))
 

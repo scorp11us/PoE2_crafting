@@ -219,3 +219,15 @@ Special previews in the desktop workbench include wisdom, lesser_infinite, infin
 Opening a new or older catalog installs all 367 indexed names in currency_catalog, independently of reference imports. The workbench, manual expenses and the currencies command use this registry. Run `python -m poe2craft --db poe2.sqlite3 currencies --summary` to migrate and check counts. Back up the database before upgrading if you also use older builds.
 
 The planner flag describes existing route support. The optional configuration column reserves a JSON object for future settings. Its status changes from pending to draft when populated. Drafts have no effect on odds or route selection. Future changes to bundled names or modes require a new migration preserving drafts.
+
+### Searching currencies
+In the desktop workbench, open **Currency index** and type any words from a name in any order. Filter by planner support, additional features or manual expenses. With an active session, select a row and press Enter to prefill the expense form. Only Save expense records a cost.
+
+The CLI supports the same filters. Summary counts reflect the filtered list.
+
+```sh
+python -m poe2craft currencies --search "iron rune" --support additional --summary
+python -m poe2craft currencies --support manual --status pending
+```
+
+Pending means there is no draft configuration in SQLite. Built-in planner support is independent of draft settings.
