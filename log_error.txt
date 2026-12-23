@@ -324,3 +324,7 @@ QuickBow | Test portable po wdrożeniu pamięci podręcznej
 Gotowe obliczenie mogło zostać odebrane w tym samym cyklu odczytu. Test próbował
 drugi raz odebrać zakończone zadanie. Poprawiono test i sprawdzono działanie na czystej bazie.
 Kopia przedmiotu nie identyfikuje stopnia orba ani zużycia omenu. Historia wymaga potwierdzenia.
+
+Windows CI | Pierwsza kompilacja przerwana podczas importu danych
+Profil 1.0 odrzucił sumy kontrolne plików z Windows. Włączono pobieranie oryginalnych
+zakończeń wierszy LF dla przypiętej rewizji b8aecd3. Weryfikacja sum pozostaje aktywna.
