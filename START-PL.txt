@@ -1,0 +1,20 @@
+﻿PoE2-Bow.exe | Windows x64
+Uruchom sam plik EXE. Skopiuj angielski opis łuku w grze przez Ctrl+C.
+Wybierz mod i tier. Dodaj / zmień zapisuje cel, Usuń kasuje zaznaczony cel.
+Nowy łuk automatycznie odświeża podgląd. Przycisk Ctrl+C wstrzymuje odczyt.
+Cele są przechowywane w %LOCALAPPDATA%\PoE2Craft\goals.json.
+Nakładka zapisuje pełne opisy rozpoznanych łuków, cele i podpowiedzi w pliku craft-history.jsonl obok PoE2-Bow.exe. Przenoś oba pliki razem.
+Kopiuj łuk przed pierwszą operacją i po każdej kolejnej. Sprawdź licznik. Ctrl+C w nagłówku wstrzymuje odczyt i zapis. Szanse są szacunkowe.
+Źródło katalogu offline: https://github.com/YacineBedd/PoE-Craft
+W prawym górnym rogu wybierz Polski lub English. Aplikacja zapamięta wybór.
+
+Porównanie kosztów dla łuku Rare
+Auto pobiera z PoE2 Scout ceny walut i esencji dla bieżącej ligi bez HC co godzinę.
+Na dole wybierz Auto, Auto HC, Standard, Hardcore lub Ręcznie. Sprawdź ligę i czas pobrania.
+Po skopiowaniu łuku aplikacja dobiera medianę ceny bazy z POE2WAY dla ligi, typu i przedziału iLvl.
+Dane z 14 dni są odświeżane co 3 godziny. n oznacza liczbę ofert. Minimum to 3 oferty.
+W panelu Ceny możesz zmienić wycenę ręcznie. Puste pole w trybie Auto przywraca wycenę automatyczną.
+Kliknij Zapisz i porównaj. Cena bazy dotyczy wybranej ligi, typu łuku i iLvl.
+Po błędzie pobierania kursów aplikacja zachowuje ostatni zestaw i ponawia próbę po 30 minutach.
+Tryb Ręcznie korzysta z osobnych cen i wyłącza automatyczne pobieranie.
+Średni przyszły koszt uwzględnia kolejne próby od nowa po porażce. Naprawa obejmuje do dwóch ruchów na porównanie.

@@ -92,10 +92,14 @@ These effects never appear in the ordinary random pool. Use advanced copy for mu
 
 ## Current bow actions
 
-Enable **Adaptive plan**, enter an Alchemy rate or select an omen marked **first action** and supply both rates. The planner considers Alchemy on Normal or unfractured Magic bows, Sinistral and Dextral Alchemy, both Homogenising omens, Greater Exaltation, Greater Annulment, Omen of Light and Whittling. Light selects only a removable desecrated modifier. These options apply to the current copy only. Subsequent branches use the regular adaptive actions. Copy again after each operation to reconsider these options. This is a limited lookahead and can underestimate strategies that require one of these actions later.
+Enable **Adaptive plan**, enter an Alchemy rate or select an omen marked **first action** and supply both rates. The planner considers Alchemy on Normal or unfractured Magic bows, Sinistral and Dextral Alchemy, both Homogenising omens, Greater Exaltation, Greater Annulment, Omen of Light and Whittling. Alchemy and its two omens are also considered immediately after buying a fresh Normal bow. Other first-action options apply to the current copy only. Copy again after each operation to reconsider these options.
 
 ```powershell
 python -m poe2craft advise examples/bow-normal.txt examples/bow-alchemy.json --summary
+python -m poe2craft advise examples/bow.txt examples/bow-alchemy-restart.json --summary
+python -m poe2craft advise examples/fanatic-bow-normal.txt examples/bow-alchemy.json --summary
 ```
+
+The restart example reserves 1 Ex for the new base and leaves 1.5 Ex for Alchemy with a directional omen. All prices are fictional. The [Fanatic Bow](https://poe2db.tw/us/Fanatic_Bow) fixture matches the FourBow7Endgame identifier and level 100 from the user's Craft of Exile link. The base stats remain disputed. No Craft of Exile weights were imported.
 
 The example targets T1 additional arrows. The comparison uses full sets of four Alchemy draws or two Greater Exaltation draws, removing conflicting families and occupied slots between draws. Each set costs one orb and at most one omen. Alchemy discards existing explicit modifiers. Greater Annulment removes an unordered pair, uses one repair and must leave at least one modifier. The output groups results by matched goal indices and next decision. JSON indices start at zero. See [model assumptions](bow-audit.md#experimental-omen-previews) for the unverified rules.

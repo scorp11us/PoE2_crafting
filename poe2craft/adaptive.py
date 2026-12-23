@@ -10,7 +10,7 @@ from .analysis import slots
 from .currency import CHAOS, FLOORS, PARENT, ROLLS
 from .guaranteed import REPLACEMENTS
 from .essences import ESSENCES
-from .openers import outcomes as opening_outcomes
+from .openers import joint_draws, outcomes as opening_outcomes
 from .omens import COMBINATIONS, OMENS, label, variants
 
 
@@ -76,7 +76,7 @@ def _continuations(model):
 
 
 def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_limit,
-              *, omens=(), repairs=0, fresh=None, openings=None):
+              *, omens=(), repairs=0, fresh=None, openings=None, alchemy_omens=()):
     """Maximize completion probability under a hard per-branch spending cap."""
     item = report["item"]
     goals = report["goals"]
@@ -200,6 +200,17 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     # and fractures do not transfer. The replacement is planned add-only.
     plain = {r: tuple(slots(r, Counter(), Counter()).values()) for r in ("magic", "rare")}
     capacities = (limits, plain)
+    fresh_alchemy = tuple(code for (code,) in variants(["alchemy"], alchemy_omens)
+                          if fresh is not None and code in costs)
+
+    @lru_cache(maxsize=3)
+    def fresh_draws(code):
+        # A fresh Normal bow has no fractures, explicit modifiers or slot changes.
+        # Reuse the joint distribution across budgets and remaining omen counts.
+        side = OMENS[COMBINATIONS[code][1]][1] if code in COMBINATIONS else None
+        pool = [(key[0], keys[key], conflicts[keys[key]], weight)
+                for key, weight in pools["exalt"].items()]
+        return joint_draws(0, 4, plain["rare"], side, pool, side_masks)
 
     # Only the affordability of complete currency sequences matters. All
     # budgets between two successive thresholds allow identical decisions.
@@ -207,6 +218,11 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     @lru_cache(maxsize=None)
     def thresholds(rarity, free, left, fixes, replaced):
         moves = set()
+        if replaced and rarity == "normal":
+            for code in fresh_alchemy:
+                omen = code in COMBINATIONS
+                if left >= omen:
+                    moves.add((costs[code], "rare", free - 4, left - omen, 0, True))
         if free:
             for code, target in actions[rarity]:
                 omen = code in COMBINATIONS
@@ -295,6 +311,17 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if not replaced and fresh is not None and mods and afford("restart"):
             yield "restart", follow("normal", 0, left, rest("restart"), 0, True)
 
+        if replaced and rarity == "normal":
+            for code in fresh_alchemy:
+                if not afford(code):
+                    continue
+                allowance = left - (code in COMBINATIONS)
+                balance = rest(code)
+                result = _mean((mass, follow("rare", rolled, allowance, balance, 0, True))
+                               for rolled, mass in fresh_draws(code).items())
+                if result is not None:
+                    yield code, result
+
         mask, p, s = state(mods)
         capacity = capacities[replaced]["rare"]
         free = capacity[0] - p, capacity[1] - s
@@ -339,7 +366,8 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         tuple(tuple(c.items()) for c in capacities),
         tuple((code, tuple(pool)) for code, pool in draws.items()),
         tuple((source, tuple(moves)) for source, moves in actions.items()),
-        tuple(removal.items()),
+        tuple(removal.items()), fresh_alchemy,
+        tuple(pools["exalt"].items()) if fresh_alchemy else (),
     ))
 
     @lru_cache(maxsize=None)
@@ -551,7 +579,7 @@ def summary_lines(report):
         lines.append(f"Repairs left on this bow   {plan['repairs_left']}   •   "
                      f"chance of using a repair   {plan['repair_probability']:.4%}")
     if plan["fresh_available"]:
-        lines.append(f"One fresh Normal bow allowed, then additions only   •   "
+        lines.append(f"One fresh Normal bow allowed, no further repairs   •   "
                      f"chance of starting over   {plan['restart_probability']:.4%}")
     spend = "unknown cost" if plan["expected_spend"] is None else f"{plan['expected_spend']:.4g} Ex"
     lines.append(f"Average from here   {plan['expected_rolls']:.2f} rolls   {spend}")

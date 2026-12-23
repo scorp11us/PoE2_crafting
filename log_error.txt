@@ -281,3 +281,29 @@ Pełna symulacja wyboru i ponownego losowania pozostaje otwarta.
 2026-12-22 | PLAN-034 | OGRANICZENIE | Hinekora's Lock
 Prognoza wymaga wpisania wyniku widocznego w grze. Program nie odczytuje
 wyniku z procesu gry. Koszt użytej blokady zapisujemy osobno.
+
+2026-12-22 | PLAN-033 | CZĘŚCIOWO ROZWIĄZANE | Alchemy po zakupie bazy
+Planer pomijał Alchemy bezpośrednio po restarcie. Uwzględnia teraz
+cztery losowania, koszt nowej bazy, dostępne omeny Sinistral i Dextral
+oraz pozostały budżet. Rozkład losowań jest współdzielony w obrębie planu.
+Test Fanatic Bow sprawdza zgodność z sesją po potwierdzeniu restartu.
+Pozostałe omeny pierwszej operacji nadal wymagają ponownej oceny kopii.
+
+Windows portable | Running outside the project directory would miss the catalog.
+Resolve the database next to the executable and package a fresh import with a demo session.
+Verified the extracted EXE from TEMP via --self-test (exit 0).
+Overlay | Hide stale recommendations on failed reads and pending costs. Stop automatic monitoring after a rejected observation. Verified packaged window and demo action with --self-test.
+Overlay clipboard | Resume disabled auto-save and the session rejected Heavy Bow iLvl 65 after Fanatic Bow. Preview copied bows independently of auto-save, offer a separate session, and show minimum required level. Verified packaged preview and separate history.
+QuickBow | Removed demo-session dependency from portable startup. Built a single EXE with a clean embedded catalog and tested in an otherwise empty directory with simulated Heavy Bow copies and goal changes.
+Portable output | Cleaned duplicate builds after archive and history checks. Use disposable build paths and one bilingual EXE. Verified live switch and tier preservation in the packaged self-test.
+QuickBow | Text comparison lost identical copies and no portable craft trail existed. Track Windows clipboard sequence and append linked copy/display events locally. Packaged test covers repeated copies, prior guidance, pause and unrelated text.
+Portable history | Resolve craft-history.jsonl next to the executable independently of settings and the temporary catalog. Verified separate paths in packaged self-test.
+Portable | Reference profile split LightRadiusAndAccuracy across templates. Embed bow 1.0 and verify of Shining T3. Display actionable unpriced recovery outcomes on blocked Rare bows and consider matching Magic essences. Separate next-roll odds from full-plan odds. Packaged regression test passed.
+Economics | Connect the portable overlay to restart cost comparisons, include actual Perfect Essence replacements in the second-step state, and isolate base prices by type and level. Tested pricing reversals, continuation, Alchemy, history replay and the packaged price dialog.
+Scout overlay | Added exact Annulment and Alchemy IDs and separate essences category. Verified live packaged league selection, auto-fill and economic decision with temporary data. Offline tests cover incomplete rates, stale fallback, league isolation and manual mode.
+Portable market | Scoped automatic bow medians by league, Normal base name, verified identifier and iLvl band. Corrected local Greatbow and Double Limb Bow ID reversal for price lookup only. Scout overlay refreshes hourly. Verified live packaged Greatbow valuation and manual override.
+
+2026-12-22 | INTEGRACJA | ROZWIĄZANE | Nakładka i mody Desecrated
+Po połączeniu wersji z GitHub do porównania kosztów dodano rozpoznane
+mody Desecrated, bez zwiększania zwykłej puli losowań. Sprawdzono na
+przykładzie Dualstring Bow. Nowego EXE nie zbudowano w środowisku Linux.

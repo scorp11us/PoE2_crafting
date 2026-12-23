@@ -1,6 +1,6 @@
 # PoE2 Crafting Analyzer
 
-The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models ordinary crafting plus graded bow currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. It runs offline unless you request a Currency Exchange download. A first desktop workbench is available for non-unique bows.
+The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models ordinary crafting plus graded bow currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. The CLI runs offline except for requested price downloads. The Windows overlay fetches Scout prices automatically unless set to Manual. A first desktop workbench is available for non-unique bows.
 
 ## Run locally
 
@@ -130,7 +130,7 @@ python -m poe2craft cost examples/weapon-crossbow.txt --league Demo --source loc
 
 ### Occasional PoE2 Scout lookup
 
-Only `scout-update` contacts [PoE2 Scout](https://api.poe2scout.com/swagger/index.html). It requests a single currency category in Exalted Orbs for the chosen league, with no login, email or API key. The next two commands work offline against the saved snapshot.
+In the CLI, `scout-update` contacts [PoE2 Scout](https://api.poe2scout.com/swagger/index.html). It requests a single currency category in Exalted Orbs for the chosen league, with no login, email or API key. The next two commands work offline against the saved snapshot.
 
 ```powershell
 python -m poe2craft scout-update --league Standard
@@ -138,7 +138,7 @@ python -m poe2craft rates --league Standard --source scout --limit 1
 python -m poe2craft cost examples/weapon-crossbow.txt --league Standard --source scout --plan exalt exalt exalt --mod IncreaseSocketedGemLevel --tier 1 --base-cost 2 --budget 100 --trials 100000 --seed 42 --summary
 ```
 
-Replace Standard with the exact league name. The example starting price and budget are assumptions. Repeat requests for a league reuse its local snapshot for six hours. There is no timer, and `--refresh` is unavailable with Scout. For sustained use, [Scout requests contact details](https://github.com/poe2scout/poe2scout#api) in the User-Agent. This integration is intended for occasional manual checks.
+Replace Standard with the exact league name. The example starting price and budget are assumptions. Repeat requests for a league reuse its local snapshot for six hours. The CLI has no timer, and `--refresh` is unavailable with Scout. For sustained use, [Scout requests contact details](https://github.com/poe2scout/poe2scout#api) in the User-Agent. The CLI workflow is for occasional manual checks.
 
 ### Official exchange and offline examples
 
@@ -182,3 +182,27 @@ python -m unittest discover -v
 ```
 
 The integration tests compare the Flexed Crossbow query with source JSON at four item levels, analyze the sample and compare a seeded simulation with complete enumeration of three-roll paths in the export. Agreement with the current game still requires independent checks.
+
+## Portable Windows build
+
+Run `portable-out/PoE2-Bow.exe` by itself. The always-on-top panel previews copied English bows automatically. Pause clipboard reading with the Ctrl+C button. Choose a modifier and worst accepted tier, then click **Add / update**. Select a goal and click **Remove** to remove it. Choose English (default) or Polski in the top right. Goals and language persist in %LOCALAPPDATA%/PoE2Craft/goals.json and language.txt. Game text and modifier names stay in English. The standalone preview uses the default adaptive planner without exchange prices.
+
+### Local copy history
+
+While active, the overlay checks Windows clipboard changes every 80 ms. Each observed, recognized bow copy appends its full English item text (including any notes), parsed stats, goals, UTC time, catalog metadata and previous displayed guidance to `craft-history.jsonl` beside the executable. Use a writable folder and move the history file with the EXE to retain previous entries. Display events link recalculations, estimates and alternatives by copy_id. Recopying an identical bow counts as another observation. Startup and resume preview the existing clipboard without counting a copy. The top Ctrl+C button pauses reading and logging. The counter shows successful copies this run. Keep the file local and delete it with the app closed to clear history.
+
+A copy is an observation. Neither a currency use nor continuity of item identity is confirmed. Copies overwritten between reads can be missed. For analysis, copy before starting and after each roll and check the counter before continuing. The full workshop remains available via the desktop command.
+
+Build from PowerShell with Python 3.15 x64 including Tk, PyInstaller 6.22.3 and the reference archive above via `.\build-portable.ps1`. The build embeds a fresh catalog. Run the EXE with --self-test to test a simulated clipboard, goal selection and recalculation with temporary settings.
+
+### Portable bow recommendations
+
+The Windows build embeds the audited bow 1.0 comparison profile. With one outstanding goal, the overlay distinguishes the next roll from the full plan when a matching fixed first step exists. Eligible Magic upgrades include essences matching selected goals. For blocked Rare bows, unpriced one-step options include Chaos Orb, Orb of Annulment and supported Perfect Essences where useful. Goal means immediate completion. Opening a route means a subsequent addition could work. Loss risk refers only to already met required modifiers. These estimates use modeled removal weights and local eligibility gates. They do not rank market costs. Perfect Essence of Battle grants Attack Skills rather than Projectile Skills.
+
+### Optional cost comparison in the overlay
+
+The portable overlay defaults to Auto (current non-HC league reported by PoE2 Scout). Choose Auto HC, Standard, Hardcore or Manual in the bottom selector. Automatic mode requests public league, currency and essence data in the background. No clipboard contents, goals, history or account details are sent. Quotes are in Ex per unit, with Exalted fixed at 1. The timestamp is local retrieval time. Scout currency and essence prices refresh hourly while running or on launch if due. Failed core downloads keep the last snapshot for that mode and retry after 30 minutes. Missing optional rates are excluded. Check the displayed league and cached status before spending currency.
+
+Copy a bow and choose goals. Automatic mode uses [POE2WAY](https://www.poe2way.com/market/bases) Normal base medians by league, bow type and iLvl band (<75, 75–79, 80, 81, 82, 83+). The overlay displays the band, Ex estimate and offer count. The public page is refreshed every three hours and covers 14 days. The value is an estimate across variants, not a quote for a specific roll, socket count or exact iLvl within a band. Require at least three offers and recent matching data. If unavailable, keep currency quotes and skip automatic comparison. The page format can change. In **Prices** enter a manual override (0 if free), or save a blank field to restore automatic valuation. Scout data and base prices per league, base ID and iLvl are kept in %LOCALAPPDATA%/PoE2Craft/scout.json. Manual mode retains its own rates and bases in prices.json, accepts decimal commas or points and does not start Scout requests. Disable a base comparison from the same dialog. The local history records the league, retrieval time and rates when calculating costs.
+
+For unfinished Rare bows the overlay compares expected future spending among priced routes. It ignores money already spent, resale, implicit differences and trading time. A restart buys another identical-type Normal base on every attempt. The model picks a fixed add-only route (including matching priced Magic essences) or an optional single Alchemy per base. Expected restart spend is mean attempt spend divided by success probability. The current bow can use a fixed addition route or up to two repair moves (Chaos, Annulment or eligible priced Perfect Essence first, then Chaos, Exalted or restart depending on the outcome). The cost of either attempt includes the probability of failure multiplied by expected restart spend. A new copy recalculates from that state. The two-move horizon is per comparison. This is an estimate over the supported actions, not a budget cap. Each displayed decision logs the prices and compared costs in the local history.

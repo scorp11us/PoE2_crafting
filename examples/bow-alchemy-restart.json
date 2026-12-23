@@ -1,0 +1,8 @@
+{
+  "goals": [{"mod": "AdditionalArrows", "tier": 1}],
+  "adaptive": true,
+  "omens": ["dextral_alchemy", "sinistral_alchemy"],
+  "rates": {"alchemy": 1, "dextral_alchemy": "0.5", "sinistral_alchemy": "0.5", "exalt": 1},
+  "fresh_base_cost": "1",
+  "budget": "2.5"
+}

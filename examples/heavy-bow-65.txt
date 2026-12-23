@@ -1,0 +1,14 @@
+Item Class: Bows
+Rarity: Normal
+Heavy Bow
+--------
+Physical Damage: 45-75
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.15
+--------
+Requires: Level 61, 162 (augmented) Dex
+--------
+Item Level: 65
+--------
+{ Implicit Modifier }
+Mark Skills have +1 to Limit

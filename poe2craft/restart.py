@@ -5,6 +5,7 @@ from functools import lru_cache
 from math import fsum
 
 from .currency import CHAOS, FLOORS, preview
+from .guaranteed import PERFECT
 from .omens import OMENS, variants
 
 
@@ -100,7 +101,8 @@ def compare_repairs(db, snapshot, text, item, catalog, flag, required, grade, om
             continue
         orb, _, omen = code.partition("+")
         side = OMENS[omen][1] if omen else None
-        branches = preview(db, snapshot, text, orb, side)["branches"]
+        view = preview(db, snapshot, text, orb, side)
+        branches = view["branches"]
         decisions = defaultdict(float)
         # Each possible first result has its own affordable second-action frontier.
         improvements = defaultdict(float)
@@ -110,7 +112,8 @@ def compare_repairs(db, snapshot, text, item, catalog, flag, required, grade, om
         for branch in branches:
             retained = initial.copy()
             retained.remove((key(branch["selected"]), False))
-            for added in branch.get("replacement", [None]):
+            additions = view["outcomes"] if orb in PERFECT else branch.get("replacement", [None])
+            for added in additions:
                 state = retained + [(key(added), False)] if added else retained
                 mass = branch["probability"] * (added["probability"] if added else 1)
                 responses = last(tuple(state), bool(omen))

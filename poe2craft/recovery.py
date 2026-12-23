@@ -1,6 +1,6 @@
 """Single removal or replacement on blocked rare bows."""
 
-from .guaranteed import REPLACEMENTS
+from .guaranteed import PERFECT, REPLACEMENTS
 from .currency import CHAOS, UnavailableRoll, preview
 from .omens import OMENS, variants
 
@@ -16,7 +16,7 @@ def _fits(options, free, blocked):
 
 
 def recovery_options(db, snapshot, text, item, catalog, flag, required, present, grade,
-                     omens, prices, remaining):
+                     omens, prices, remaining, *, include_perfect=False):
     """Enumerate conditional results using the same distributions as currency preview."""
     rows = {(r["mod_id"], r["tier"]): r for r in catalog if r["min_item_level"] <= item["item_level"]}
     targets = {}
@@ -78,6 +78,25 @@ def recovery_options(db, snapshot, text, item, catalog, flag, required, present,
                 options.append(dict(action=code, **outcomes,
                                     cost=None if price is None else float(price),
                                     affordable=None if price is None or remaining is None else price <= remaining))
+    if include_perfect:
+        for code in PERFECT:
+            if (code, 1) not in rows:
+                continue
+            try:
+                view = preview(db, snapshot, text, code)
+            except UnavailableRoll:
+                continue
+            outcomes = dict(complete=0.0, open=0.0, blocked=0.0, risk=0.0)
+            for branch in view["branches"]:
+                removed = lookup(branch["selected"])
+                retained = existing.copy()
+                retained.remove(removed)
+                mass = branch["probability"]
+                if flag(removed) & present & required:
+                    outcomes["risk"] += mass
+                outcomes[classify(retained + [rows[code, 1]])] += mass
+            if outcomes["complete"] + outcomes["open"] > 0:
+                options.append(dict(action=code, **outcomes, cost=None, affordable=None))
     return sorted(options, key=recovery_rank)
 
 

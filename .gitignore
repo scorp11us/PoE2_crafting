@@ -8,3 +8,6 @@
 __pycache__/
 .venv/
 .pytest_cache/
+
+/portable-out/
+craft-history.jsonl
