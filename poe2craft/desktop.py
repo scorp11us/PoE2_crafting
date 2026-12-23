@@ -13,7 +13,7 @@ from .guaranteed import REPLACEMENTS, replacement_rows
 from .essences import ESSENCES, REFERENCE
 from .bow_profile import PROFILE
 from .omens import ADVISOR_OMENS, OPENING_OMENS, OMENS, COMBINATIONS
-from .currency import FINISHING, coverage, TRACKABLE, catalog, preview, preview_summary, effects
+from .currency import PREVIEWS, coverage, TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
 from .overlay import Overlay
 from .analysis import analyze_item
@@ -85,8 +85,8 @@ class Workbench:
         submenu.add_checkbutton(label="Allow two omens on separate rolls", variable=self.omen_limit,
                                 offvalue=1, onvalue=2)
         finishing = tk.Menu(menu, tearoff=False)
-        menu.add_cascade(label="Finishing previews", menu=finishing)
-        for code, name in FINISHING.items():
+        menu.add_cascade(label="Special previews", menu=finishing)
+        for code, name in PREVIEWS.items():
             finishing.add_command(label=name, command=lambda c=code: self.run(lambda: self.finishing_preview(c)))
         menu.add_command(label="Base details", command=lambda: self.run(self.details))
         menu.add_command(label="Currency index", command=lambda: self.show(

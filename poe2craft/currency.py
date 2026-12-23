@@ -36,6 +36,15 @@ FINISHING = {"mirror": "Mirror of Kalandra", "extraction": "Orb of Extraction",
              "divine+sanctification": "Omen of Sanctification"}
 
 
+INFINITE = {"lesser_infinite": ("Lesser Essence of the Infinite", 9, 12),
+            "infinite": ("Essence of the Infinite", 17, 20),
+            "greater_infinite": ("Greater Essence of the Infinite", 25, 27)}
+PREVIEWS = {**FINISHING, "wisdom": "Scroll of Wisdom", **{k: v[0] for k, v in INFINITE.items()},
+            "essence_abyss": "Essence of the Abyss",
+            **{bone + "+putrefaction": bone.replace("_", " ").title() + " + Omen of Putrefaction"
+               for bone in JAWBONES}}
+
+
 class UnavailableRoll(ValueError):
     """No eligible outcome or insufficient weights for this operation."""
 
@@ -95,8 +104,39 @@ def preview_prepared(db, snapshot, item, pool, action, side=None):
         if side is not None:
             raise ValueError("Choose a combination or a side, not both")
         side = OMENS[omen][1]
+    if code == "wisdom":
+        if (side or item["class_id"] != "Bows" or item["rarity"] not in ("magic", "rare")
+                or set(item["flags"]) != {"Unidentified"} or "unique" in item["base_id"].lower()):
+            raise ValueError("Copy an unidentified Magic or Rare bow")
+        return dict(currency=PREVIEWS[code], costs=[PREVIEWS[code]], side=None, verification="unverified",
+                    model="Identify the bow and copy it again to reveal existing modifiers. Record expense manually.",
+                    outcomes=[], branches=[])
     if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
         raise ValueError("Expected a recognized non-unique bow. " + " / ".join(item["issues"]))
+    if code in PREVIEWS and code not in FINISHING:
+        if side is not None:
+            raise ValueError("This preview cannot target an affix side")
+        costs = PREVIEWS[code].split(" + ")
+        if code in INFINITE:
+            if item["rarity"] != "magic":
+                raise ValueError("Infinite requires a Magic bow")
+            _, low, high = INFINITE[code]
+            effect = (f"Upgrade to Rare. Attribute modifier +{low}–{high} to Strength, "
+                      "Dexterity or Intelligence. Attribute weights and conflicts unverified.")
+        elif item["rarity"] != "rare":
+            raise ValueError("Requires a Rare bow")
+        elif code == "essence_abyss":
+            if not any(not e["input"]["fractured"] for e in item["explicit"]):
+                raise ValueError("Requires a removable modifier")
+            effect = ("Remove a random modifier. PoE-Craft lists Mark of the Abyssal Lord. "
+                      "Bow eligibility unconfirmed by Path of Building. Verify in game before use.")
+        else:
+            if any(e["input"]["desecrated"] or e["input"]["fractured"] for e in item["explicit"]):
+                raise ValueError("Cannot verify Putrefaction on a fractured or desecrated bow")
+            effect = ("CORRUPTS the bow and replaces ALL modifiers with up to six "
+                      "unrevealed modifiers. Count and reveal odds unknown.")
+        return dict(currency=PREVIEWS[code], costs=costs, side=None, verification="unverified",
+                    model=effect + " Preview only. Record expenses manually.", outcomes=[], branches=[])
     if code in FINISHING:
         if side is not None:
             raise ValueError("Finishing operations cannot target an affix side")
@@ -279,7 +319,14 @@ def catalog():
     for name in sorted(set(names + materials + extra) | AUGMENTS):
         action = by_name.get(name)
         mode = "manual ledger"
-        if name in finishing:
+        if name == "Scroll of Wisdom":
+            action, mode = "wisdom", "identification preview"
+        elif name == "Omen of Putrefaction":
+            mode = "corruption risk preview"
+        elif name in PREVIEWS.values() and name not in finishing:
+            action = next(k for k, v in PREVIEWS.items() if v == name)
+            mode = "conditional essence preview"
+        elif name in finishing:
             mode = "finishing preview"
             action = finishing[name]
         elif name == "Hinekora's Lock":

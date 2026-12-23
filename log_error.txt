@@ -312,3 +312,10 @@ przykładzie Dualstring Bow. Nowego EXE nie zbudowano w środowisku Linux.
 Orb of Extraction niszczy łuk. Z tekstu efektów nie ustalimy, które dodatki są Socket-Bound.
 Mirror pozostawia oryginał bez zmian, a Sanctification kończy zwykły craft.
 Koszty tych działań wpisujemy ręcznie. Licznik obejmuje też materiały do innych klas.
+
+Łuki | Weryfikacja pozostałych materiałów
+PoE2DB zwróciło HTTP 403. Wykorzystano PoB 4ca8cb2, RePoE 6e752dd i PoE-Craft b8aecd3.
+PoE-Craft przypisuje Horror i Abyss do łuków. PoB wskazuje dla Horror tylko rękawice i buty,
+a dla Abyss nie podaje klasy. Horror pozostaje ręczne, Abyss ma ostrzeżenie w podglądzie.
+Brakuje rozkładu atrybutów Infinite, wyników Putrefaction i reguł Omen of Recombination.
+180 nazw w rejestrze ręcznym obejmuje też inne klasy, handel, mapy i przedmioty spoza zakresu.

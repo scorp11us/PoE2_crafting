@@ -211,3 +211,6 @@ For unfinished Rare bows the overlay compares expected future spending among pri
 
 ### Bow currency coverage
 The summary counts distinct catalog names across equipment types. Planner counts include opening moves and recovery. The desktop Finishing previews menu and CLI actions mirror, extraction and divine+sanctification show consequences and required materials from RePoE base_items (6e752dd). Record each expense manually. These actions cannot be confirmed from two ordinary bow copies.
+
+### Additional bow materials
+Special previews in the desktop workbench include wisdom, lesser_infinite, infinite, greater_infinite, essence_abyss and the three Jawbones with +putrefaction. These describe effects and costs only. RePoE 6e752dd supplies the omen description and PoE-Craft b8aecd3 supplies attribute ranges. Path of Building 4ca8cb2 ModRunes.lua supplies 39 additional fixed weapon effects. Confirm socket expenses by copying one new rune effect at a time. Bonded effects are separate and excluded from matching.

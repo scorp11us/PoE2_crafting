@@ -22,7 +22,7 @@ MAGIC = NORMAL.replace("Normal", "Magic") + "\n--------\n175% increased Physical
 FOUR = RARE + "\n{ Prefix Modifier (Tier: 1) }\nAdds 30 to 50 Physical Damage\n{ Suffix Modifier }\n+4 to Level of all Projectile Skills"
 
 
-from poe2craft.currency import FINISHING, coverage
+from poe2craft.currency import FINISHING, INFINITE, coverage
 
 
 class CurrencyNames(unittest.TestCase):
@@ -39,9 +39,9 @@ class CurrencyNames(unittest.TestCase):
         self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 1)
         self.assertEqual(sum(r["mode"] == "first action and preview" for r in rows), 9)
         self.assertFalse(any("vaal" in r["name"].lower() for r in rows))
-        self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE) | set(FINISHING))
+        self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE) | set(FINISHING) | set(INFINITE) | {"essence_abyss", "wisdom"})
         self.assertEqual(coverage()["planner"], 68)
-        self.assertEqual(coverage()["manual_only"], 225)
+        self.assertEqual(coverage()["manual_only"], 180)
 
 
 @unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT")
@@ -210,7 +210,7 @@ class BowAudit(unittest.TestCase):
 
     def test_separate_pools(self):
         sockets = special_effects(self.db, self.snapshot, "socketable")
-        self.assertEqual(len(sockets), 56)
+        self.assertEqual(len(sockets), 95)
         self.assertEqual({r["name"] for r in sockets}, AUGMENTS)
         self.assertEqual(len(special_effects(self.db, self.snapshot, "desecrated")), 17)
         self.assertNotIn("Aldur's Legacy", AUGMENTS)
@@ -298,6 +298,29 @@ class BowAudit(unittest.TestCase):
             self.assertEqual(result["remaining"], 2)
         with self.assertRaises(ValueError):
             self.view(RARE, action)
+
+    def test_additional_previews(self):
+        unidentified = NORMAL.replace("Normal", "Magic") + "\n--------\nUnidentified"
+        self.assertIn("Identify", self.view(unidentified, "wisdom")["model"])
+        with self.assertRaises(ValueError):
+            self.view(MAGIC, "wisdom")
+        for code in INFINITE:
+            self.assertIn("Dexterity", self.view(MAGIC, code)["model"])
+            with self.assertRaises(ValueError):
+                self.view(RARE, code)
+        for bone in ("ancient", "gnawed", "preserved"):
+            code = bone + "_jawbone+putrefaction"
+            self.assertIn("CORRUPTS", self.view(RARE, code)["model"])
+            with self.assertRaises(ValueError):
+                self.view(MAGIC, code)
+        self.assertIn("unconfirmed", self.view(RARE, "essence_abyss")["model"])
+
+    def test_rune_grades(self):
+        for amount, name in [(14, "Lesser Iron Rune"), (16, "Iron Rune"), (18, "Greater Iron Rune")]:
+            config = dict(goals=[dict(mod="AdditionalArrows", tier=1)], budget=2, rates={name: 1})
+            session, _ = start(self.db, self.snapshot, RARE, config)
+            text = RARE + f"--------\n{amount}% increased Physical Damage (rune)"
+            self.assertEqual(observe(self.db, session, text, "socket")["ledger"]["confirmed"], {name: 1})
 
     def test_finishing(self):
         for code in FINISHING:

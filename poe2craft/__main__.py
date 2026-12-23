@@ -12,7 +12,7 @@ from .omens import COMBINATIONS
 from .sessions import start, observe, history as session_history, ledger, record_material
 from .analysis import ACTIONS, analyze_item
 from .bows import overview
-from .currency import FINISHING, coverage, TRACKABLE, catalog, preview, effects
+from .currency import PREVIEWS, coverage, TRACKABLE, catalog, preview, effects
 from .catalog import normal_pool, snapshot_info
 from .costs import plan_cost, cost_summary
 from .database import open_catalog
@@ -162,7 +162,7 @@ def main():
     special.add_argument("pool", choices=["socketable", "desecrated"])
     currency = commands.add_parser("currency", help="Preview a single currency on a bow")
     currency.add_argument("file", type=Path)
-    currency.add_argument("--action", required=True, choices=[*TRACKABLE, *COMBINATIONS, *REVEALS, *FINISHING])
+    currency.add_argument("--action", required=True, choices=[*TRACKABLE, *COMBINATIONS, *REVEALS, *PREVIEWS])
     currency.add_argument("--side", choices=["prefix", "suffix"], help="Directional omen")
     desktop = commands.add_parser("desktop", help="Open the local bow workbench")
     for command in (desktop, bows, materials, currency, special):

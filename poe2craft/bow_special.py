@@ -2,9 +2,55 @@
 
 from collections import Counter
 import json
+import re
 from pathlib import Path
 
 AUGMENTS = frozenset(Path(__file__).with_name("augment_names.txt").read_text(encoding="utf-8").splitlines())
+
+
+# Path of Building 4ca8cb2 ModRunes.lua, weapon effects below Perfect.
+RUNE_TIERS = {
+    "Adept Rune": "+9 to Dexterity",
+    "Body Rune": "Leeches 6% of Physical Damage as Life",
+    "Desert Rune": "Adds 7 to 11 Fire Damage",
+    "Glacial Rune": "Adds 6 to 10 Cold Damage",
+    "Greater Adept Rune": "+12 to Dexterity",
+    "Greater Body Rune": "Leeches 7% of Physical Damage as Life",
+    "Greater Desert Rune": "Adds 13 to 16 Fire Damage",
+    "Greater Glacial Rune": "Adds 9 to 15 Cold Damage",
+    "Greater Inspiration Rune": "Gain 30 Mana per enemy killed",
+    "Greater Iron Rune": "18% increased Physical Damage",
+    "Greater Mind Rune": "Leeches 7% of Physical Damage as Mana",
+    "Greater Rebirth Rune": "Gain 35 Life per enemy killed",
+    "Greater Resolve Rune": "+12 to Intelligence",
+    "Greater Robust Rune": "+12 to Strength",
+    "Greater Stone Rune": "Causes 40% increased Stun Buildup",
+    "Greater Storm Rune": "Adds 1 to 30 Lightning Damage",
+    "Greater Vision Rune": "+120 to Accuracy Rating",
+    "Inspiration Rune": "Gain 20 Mana per enemy killed",
+    "Iron Rune": "16% increased Physical Damage",
+    "Lesser Adept Rune": "+6 to Dexterity",
+    "Lesser Body Rune": "Leeches 5% of Physical Damage as Life",
+    "Lesser Desert Rune": "Adds 4 to 6 Fire Damage",
+    "Lesser Glacial Rune": "Adds 3 to 5 Cold Damage",
+    "Lesser Inspiration Rune": "Gain 10 Mana per enemy killed",
+    "Lesser Iron Rune": "14% increased Physical Damage",
+    "Lesser Mind Rune": "Leeches 5% of Physical Damage as Mana",
+    "Lesser Rebirth Rune": "Gain 15 Life per enemy killed",
+    "Lesser Resolve Rune": "+6 to Intelligence",
+    "Lesser Robust Rune": "+6 to Strength",
+    "Lesser Stone Rune": "Causes 20% increased Stun Buildup",
+    "Lesser Storm Rune": "Adds 1 to 10 Lightning Damage",
+    "Lesser Vision Rune": "+60 to Accuracy Rating",
+    "Mind Rune": "Leeches 6% of Physical Damage as Mana",
+    "Rebirth Rune": "Gain 25 Life per enemy killed",
+    "Resolve Rune": "+9 to Intelligence",
+    "Robust Rune": "+9 to Strength",
+    "Stone Rune": "Causes 30% increased Stun Buildup",
+    "Storm Rune": "Adds 1 to 20 Lightning Damage",
+    "Vision Rune": "+90 to Accuracy Rating",
+}
+AUGMENTS = AUGMENTS.union(RUNE_TIERS)
 
 
 def special_effects(db, snapshot, pool):
@@ -34,6 +80,21 @@ def special_effects(db, snapshot, pool):
         result.append(row)
     if not result:
         raise ValueError(f"No {pool} data. Reimport a mods.json containing this pool.")
+    if pool == "socketable":
+        known = {row["name"] for row in result}
+        for name, effect in RUNE_TIERS.items():
+            if name in known:
+                continue
+            values = []
+            def placeholder(match):
+                value = int(match.group())
+                values.append([value, value])
+                return "{" + str(len(values) - 1) + "}"
+            template = re.sub(r"\d+", placeholder, effect)
+            result.append(dict(name=name, text=effect, template=template, ranges=values,
+                               affix="implicit", families=[], tags=[], mod_id="pob:" + name,
+                               mod_level=None, tier=None))
+        result.sort(key=lambda row: row["name"])
     return result
 
 
