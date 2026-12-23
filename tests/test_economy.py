@@ -71,6 +71,16 @@ class Economics(unittest.TestCase):
             route = next(r for r in report["strategies"] if r["plan"][0] == code)
             self.assertAlmostEqual(odds, route["next_goal_odds"][0])
 
+    def test_unpriced_replacement_is_explicit(self):
+        from poe2craft.quickbow import recommendation
+        text = Path("examples/bow.txt").read_text()
+        report = advise(self.db, self.sid, text, [dict(mod="perfect_flames")],
+                        adaptive=True, overlay_options=True, grade="compare")
+        title, hint = recommendation(report)
+        self.assertIn("Perfect Essence of Flames", title)
+        self.assertIn("Zastępuje", hint)
+        self.assertIsNone(report["adaptive"]["first_cost"])
+
     def test_selected_omen_and_comparison(self):
         from poe2craft.currency import preview
         magic = Path("examples/bow-magic.txt").read_text()

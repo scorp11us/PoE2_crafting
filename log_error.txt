@@ -328,3 +328,5 @@ Kopia przedmiotu nie identyfikuje stopnia orba ani zużycia omenu. Historia wyma
 Windows CI | Pierwsza kompilacja przerwana podczas importu danych
 Profil 1.0 odrzucił sumy kontrolne plików z Windows. Włączono pobieranie oryginalnych
 zakończeń wierszy LF dla przypiętej rewizji b8aecd3. Weryfikacja sum pozostaje aktywna.
+Test ostrzeżenia o utracie moda wykrył brak importu REPLACEMENTS. Przywrócono import
+i dodano test Perfect Essence of Flames. Test EXE zapisuje błąd do pliku zamiast czekać na zamknięcie okna.

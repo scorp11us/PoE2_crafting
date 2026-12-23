@@ -176,6 +176,9 @@ def main():
     except Exception as exc:
         if not testing:
             messagebox.showerror("PoE2 Crafting", str(exc))
+        elif getattr(sys, "frozen", False):
+            import traceback
+            Path(sys.executable).with_suffix(".test-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
         else:
             raise
         return 1
