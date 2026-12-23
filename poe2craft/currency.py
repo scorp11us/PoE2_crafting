@@ -31,6 +31,11 @@ TRACKABLE = {**{k: v[0] for k, v in ROLLS.items()}, **SPECIAL,
              **{k: v.name for k, v in ESSENCES.items()}}
 
 
+# RePoE base_items, 6e752dd. No comparable before/after pair for the session.
+FINISHING = {"mirror": "Mirror of Kalandra", "extraction": "Orb of Extraction",
+             "divine+sanctification": "Omen of Sanctification"}
+
+
 class UnavailableRoll(ValueError):
     """No eligible outcome or insufficient weights for this operation."""
 
@@ -92,6 +97,24 @@ def preview_prepared(db, snapshot, item, pool, action, side=None):
         side = OMENS[omen][1]
     if item["class_id"] != "Bows" or "unique" in item["base_id"].lower() or item["issues"]:
         raise ValueError("Expected a recognized non-unique bow. " + " / ".join(item["issues"]))
+    if code in FINISHING:
+        if side is not None:
+            raise ValueError("Finishing operations cannot target an affix side")
+        costs = [FINISHING[code]]
+        if code == "mirror":
+            effect = "Original unchanged. The Mirrored copy cannot be modified."
+        elif code == "extraction":
+            if not any(m["kind"] == "rune" for m in item["additional_effects"]):
+                raise UnavailableRoll("Copy a bow with socketed Augment effects")
+            effect = ("DESTROYS the bow. Only non-Socket-Bound Augments return. "
+                      "Check binding in game. Individual returns are unknown.")
+        else:
+            if item["rarity"] != "rare":
+                raise ValueError("Sanctification requires a Rare bow")
+            costs.append(TRACKABLE["divine"])
+            effect = "Sanctifies the bow. Further crafting is blocked. Final values unknown."
+        return dict(currency=" + ".join(costs), costs=costs, side=None, verification="unverified",
+                    model=effect + " Preview only. Record expenses manually.", outcomes=[], branches=[])
     if action in REVEALS:
         return reveal_preview(db, snapshot, item, pool, action, side)
     if action not in TRACKABLE:
@@ -252,10 +275,14 @@ def catalog():
                   for key in OMENS}
     reveal_names = {k.replace("_", " ").title() for k in JAWBONES}
     reveal_names.update("Omen of " + k.replace("_", " ").title().replace("The ", "the ") for k in REVEAL_OMENS)
+    finishing = {v: k for k, v in FINISHING.items()}
     for name in sorted(set(names + materials + extra) | AUGMENTS):
         action = by_name.get(name)
         mode = "manual ledger"
-        if name == "Hinekora's Lock":
+        if name in finishing:
+            mode = "finishing preview"
+            action = finishing[name]
+        elif name == "Hinekora's Lock":
             mode = "manual forecast and expense"
         elif name in reveal_names:
             mode = "Desecration candidates and confirmation"
@@ -280,6 +307,16 @@ def catalog():
         yield dict(name=name, action=action, mode=mode,
                    source="RePoE" if name in extra else "PoE-Craft" if name in materials or name in AUGMENTS else "EE2",
                    minimum_mod_level=FLOORS.get(action, CHAOS.get(action)))
+
+
+def coverage():
+    """Count names once, including non-bow materials in the overall index."""
+    from collections import Counter
+    counts = Counter(row["mode"] for row in catalog())
+    planning = ("advisor and preview", "adaptive repair and preview", "recovery and preview",
+                "directional advisor and preview", "first action and preview")
+    return dict(total=sum(counts.values()), planner=sum(counts[m] for m in planning),
+                manual_only=counts["manual ledger"], modes=dict(counts))
 
 
 def preview_summary(report):

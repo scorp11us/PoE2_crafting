@@ -13,7 +13,7 @@ from .guaranteed import REPLACEMENTS, replacement_rows
 from .essences import ESSENCES, REFERENCE
 from .bow_profile import PROFILE
 from .omens import ADVISOR_OMENS, OPENING_OMENS, OMENS, COMBINATIONS
-from .currency import TRACKABLE, catalog, preview, preview_summary, effects
+from .currency import FINISHING, coverage, TRACKABLE, catalog, preview, preview_summary, effects
 from .catalog import normal_pool, snapshot_info
 from .overlay import Overlay
 from .analysis import analyze_item
@@ -84,8 +84,13 @@ class Workbench:
         submenu.add_separator()
         submenu.add_checkbutton(label="Allow two omens on separate rolls", variable=self.omen_limit,
                                 offvalue=1, onvalue=2)
+        finishing = tk.Menu(menu, tearoff=False)
+        menu.add_cascade(label="Finishing previews", menu=finishing)
+        for code, name in FINISHING.items():
+            finishing.add_command(label=name, command=lambda c=code: self.run(lambda: self.finishing_preview(c)))
         menu.add_command(label="Base details", command=lambda: self.run(self.details))
         menu.add_command(label="Currency index", command=lambda: self.show(
+            "Index {total}   /   Planner {planner}   /   Manual only {manual_only}\n\n".format(**coverage()) +
             "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog())))
         menu.add_command(label="Preview selected currency", command=lambda: self.run(self.currency))
         menu.add_command(label="Socket effects", command=lambda: self.run(lambda: self.special("socketable")))
@@ -333,6 +338,10 @@ class Workbench:
     def details(self):
         base = self.bows[self.base.current()]
         self.show("Unverified base data\n" + json.dumps(base, indent=2))
+
+    def finishing_preview(self, code):
+        report = preview(self.db, self.snapshot, self.text.get("1.0", "end-1c"), code)
+        self.show(preview_summary(report))
 
     def currency(self):
         if self.action.get() == "socket":

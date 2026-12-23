@@ -307,3 +307,8 @@ Portable market | Scoped automatic bow medians by league, Normal base name, veri
 Po połączeniu wersji z GitHub do porównania kosztów dodano rozpoznane
 mody Desecrated, bez zwiększania zwykłej puli losowań. Sprawdzono na
 przykładzie Dualstring Bow. Nowego EXE nie zbudowano w środowisku Linux.
+
+2026-12-23 | Łuki | Ograniczenia podglądu
+Orb of Extraction niszczy łuk. Z tekstu efektów nie ustalimy, które dodatki są Socket-Bound.
+Mirror pozostawia oryginał bez zmian, a Sanctification kończy zwykły craft.
+Koszty tych działań wpisujemy ręcznie. Licznik obejmuje też materiały do innych klas.

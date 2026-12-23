@@ -39,6 +39,8 @@ If a Chaos Orb leaves exactly the same bow text, select the orb and any omen and
 python -m poe2craft desktop
 python -m poe2craft bows --ilvl 82
 python -m poe2craft currencies
+python -m poe2craft currencies --summary
+python -m poe2craft currency examples/bow.txt --action divine+sanctification
 python -m poe2craft bow-effects socketable
 python -m poe2craft currency examples/bow.txt --action preserved_jawbone+the_liege
 python -m poe2craft advise examples/bow.txt examples/bow.json --summary
@@ -206,3 +208,6 @@ The portable overlay defaults to Auto (current non-HC league reported by PoE2 Sc
 Copy a bow and choose goals. Automatic mode uses [POE2WAY](https://www.poe2way.com/market/bases) Normal base medians by league, bow type and iLvl band (<75, 75–79, 80, 81, 82, 83+). The overlay displays the band, Ex estimate and offer count. The public page is refreshed every three hours and covers 14 days. The value is an estimate across variants, not a quote for a specific roll, socket count or exact iLvl within a band. Require at least three offers and recent matching data. If unavailable, keep currency quotes and skip automatic comparison. The page format can change. In **Prices** enter a manual override (0 if free), or save a blank field to restore automatic valuation. Scout data and base prices per league, base ID and iLvl are kept in %LOCALAPPDATA%/PoE2Craft/scout.json. Manual mode retains its own rates and bases in prices.json, accepts decimal commas or points and does not start Scout requests. Disable a base comparison from the same dialog. The local history records the league, retrieval time and rates when calculating costs.
 
 For unfinished Rare bows the overlay compares expected future spending among priced routes. It ignores money already spent, resale, implicit differences and trading time. A restart buys another identical-type Normal base on every attempt. The model picks a fixed add-only route (including matching priced Magic essences) or an optional single Alchemy per base. Expected restart spend is mean attempt spend divided by success probability. The current bow can use a fixed addition route or up to two repair moves (Chaos, Annulment or eligible priced Perfect Essence first, then Chaos, Exalted or restart depending on the outcome). The cost of either attempt includes the probability of failure multiplied by expected restart spend. A new copy recalculates from that state. The two-move horizon is per comparison. This is an estimate over the supported actions, not a budget cap. Each displayed decision logs the prices and compared costs in the local history.
+
+### Bow currency coverage
+The summary counts distinct catalog names across equipment types. Planner counts include opening moves and recovery. The desktop Finishing previews menu and CLI actions mirror, extraction and divine+sanctification show consequences and required materials from RePoE base_items (6e752dd). Record each expense manually. These actions cannot be confirmed from two ordinary bow copies.

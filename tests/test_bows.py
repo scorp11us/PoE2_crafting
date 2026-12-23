@@ -22,6 +22,9 @@ MAGIC = NORMAL.replace("Normal", "Magic") + "\n--------\n175% increased Physical
 FOUR = RARE + "\n{ Prefix Modifier (Tier: 1) }\nAdds 30 to 50 Physical Damage\n{ Suffix Modifier }\n+4 to Level of all Projectile Skills"
 
 
+from poe2craft.currency import FINISHING, coverage
+
+
 class CurrencyNames(unittest.TestCase):
     def test_coverage(self):
         rows = list(catalog())
@@ -36,7 +39,9 @@ class CurrencyNames(unittest.TestCase):
         self.assertEqual(sum(r["mode"] == "omen preview" for r in rows), 1)
         self.assertEqual(sum(r["mode"] == "first action and preview" for r in rows), 9)
         self.assertFalse(any("vaal" in r["name"].lower() for r in rows))
-        self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE))
+        self.assertEqual({r["action"] for r in rows if r["action"]}, set(TRACKABLE) | set(FINISHING))
+        self.assertEqual(coverage()["planner"], 68)
+        self.assertEqual(coverage()["manual_only"], 225)
 
 
 @unittest.skipUnless(os.environ.get("POE_CRAFT_OUT"), "Set POE_CRAFT_OUT")
@@ -293,6 +298,20 @@ class BowAudit(unittest.TestCase):
             self.assertEqual(result["remaining"], 2)
         with self.assertRaises(ValueError):
             self.view(RARE, action)
+
+    def test_finishing(self):
+        for code in FINISHING:
+            with self.assertRaises(ValueError):
+                self.view(RARE, code, "prefix")
+        with self.assertRaises(ValueError):
+            self.view(NORMAL, "divine+sanctification")
+        self.assertEqual(self.view(RARE, "divine+sanctification")["costs"],
+                         ["Omen of Sanctification", "Divine Orb"])
+        with self.assertRaises(ValueError):
+            self.view(RARE, "extraction")
+        socketed = RARE + "\n--------\n20% increased Physical Damage (rune)"
+        self.assertIn("DESTROYS", self.view(socketed, "extraction")["model"])
+        self.assertIn("Original unchanged", self.view(NORMAL, "mirror")["model"])
 
     def test_quality_and_sockets(self):
         text = NORMAL.replace("Item Level:", "Quality: +20%\nSockets: S S\n--------\nItem Level:")
