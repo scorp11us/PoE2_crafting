@@ -72,7 +72,8 @@ class Profiles(unittest.TestCase):
         high = full.replace("Item Level: 60", "Item Level: 82")
         replacement = advise(self.db, self.new, high, [{"mod": "perfect_battle"}],
                              adaptive=True, overlay_options=True)
-        self.assertIn("Perfect Essence of Battle", recommendation(replacement, True)[1])
+        self.assertEqual("Perfect Essence of Battle", recommendation(replacement, True)[0])
+        self.assertIn("Replaces a modifier", recommendation(replacement, True)[1])
         repair = advise(self.db, self.new, high, goals, adaptive=True, overlay_options=True)
         self.assertIn("Perfect Essence of Abrasion", recommendation(repair, True)[1])
         self.assertNotIn("Perfect Essence of Battle", recommendation(repair, True)[1])

@@ -8,6 +8,9 @@ on:
       - 'portable.py'
       - 'build-portable.ps1'
       - '.github/workflows/portable.yml'
+concurrency:
+  group: portable-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

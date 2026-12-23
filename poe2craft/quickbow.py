@@ -18,7 +18,7 @@ from .craftlog import CraftLog, clipboard_sequence, decision
 from .analysis import analyze_item
 from .catalog import normal_pool, snapshot_info
 from .database import open_catalog
-from .guaranteed import replacement_rows
+from .guaranteed import REPLACEMENTS, replacement_rows
 from .adaptive import _chance
 from .omens import label, ADVISOR_OMENS, OPENING_OMENS
 
