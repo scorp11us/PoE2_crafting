@@ -214,3 +214,8 @@ The summary counts distinct catalog names across equipment types. Planner counts
 
 ### Additional bow materials
 Special previews in the desktop workbench include wisdom, lesser_infinite, infinite, greater_infinite, essence_abyss and the three Jawbones with +putrefaction. These describe effects and costs only. RePoE 6e752dd supplies the omen description and PoE-Craft b8aecd3 supplies attribute ranges. Path of Building 4ca8cb2 ModRunes.lua supplies 39 additional fixed weapon effects. Confirm socket expenses by copying one new rune effect at a time. Bonded effects are separate and excluded from matching.
+
+### SQLite currency registry (schema 8)
+Opening a new or older catalog installs all 367 indexed names in currency_catalog, independently of reference imports. The workbench, manual expenses and the currencies command use this registry. Run `python -m poe2craft --db poe2.sqlite3 currencies --summary` to migrate and check counts. Back up the database before upgrading if you also use older builds.
+
+The planner flag describes existing route support. The optional configuration column reserves a JSON object for future settings. Its status changes from pending to draft when populated. Drafts have no effect on odds or route selection. Future changes to bundled names or modes require a new migration preserving drafts.

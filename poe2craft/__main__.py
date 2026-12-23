@@ -189,9 +189,6 @@ def main():
     log = commands.add_parser("history")
     log.add_argument("session", type=int)
     args = parser.parse_args()
-    if args.command == "currencies":
-        print(json.dumps(coverage() if args.summary else list(catalog()), indent=2))
-        return
     if args.command == "listings":
         try:
             report = listing_report(json.loads(args.file.read_text(encoding="utf-8-sig")))
@@ -199,10 +196,13 @@ def main():
             parser.error(str(exc))
         print(listing_summary(report) if args.summary else json.dumps(report, indent=2))
         return
-    if args.command not in ("init", "import-reference", "exchange-update", "scout-update") and not args.db.is_file():
+    if args.command not in ("currencies", "init", "import-reference", "exchange-update", "scout-update") and not args.db.is_file():
         parser.error("Database not found. Run import-reference first.")
     try:
         with open_catalog(args.db) as db:
+            if args.command == "currencies":
+                print(json.dumps(coverage(db) if args.summary else list(catalog(db)), indent=2))
+                return
             if args.command == "bows":
                 print(json.dumps(list(overview(db, snapshot_info(db, args.snapshot)["id"], args.ilvl)), indent=2))
                 return

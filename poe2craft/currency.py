@@ -301,8 +301,11 @@ def preview_prepared(db, snapshot, item, pool, action, side=None):
     return dict(result, model="Uniform selection among eligible explicit modifiers")
 
 
-def catalog():
+def catalog(db=None):
     """Name index, separate from the set of mathematically modeled operations."""
+    if db is not None:
+        yield from map(dict, db.execute("SELECT * FROM currency_catalog ORDER BY name"))
+        return
     from pathlib import Path
     from .omens import ADVISOR_OMENS, OMENS, OPENING_OMENS
     names = Path(__file__).with_name("currency_names.txt").read_text(encoding="utf-8").splitlines()
@@ -356,13 +359,15 @@ def catalog():
                    minimum_mod_level=FLOORS.get(action, CHAOS.get(action)))
 
 
-def coverage():
+PLANNING_MODES = ("advisor and preview", "adaptive repair and preview", "recovery and preview",
+                "directional advisor and preview", "first action and preview")
+
+
+def coverage(db=None):
     """Count names once, including non-bow materials in the overall index."""
     from collections import Counter
-    counts = Counter(row["mode"] for row in catalog())
-    planning = ("advisor and preview", "adaptive repair and preview", "recovery and preview",
-                "directional advisor and preview", "first action and preview")
-    return dict(total=sum(counts.values()), planner=sum(counts[m] for m in planning),
+    counts = Counter(row["mode"] for row in catalog(db))
+    return dict(total=sum(counts.values()), planner=sum(counts[m] for m in PLANNING_MODES),
                 manual_only=counts["manual ledger"], modes=dict(counts))
 
 

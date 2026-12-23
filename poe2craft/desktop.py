@@ -90,8 +90,8 @@ class Workbench:
             finishing.add_command(label=name, command=lambda c=code: self.run(lambda: self.finishing_preview(c)))
         menu.add_command(label="Base details", command=lambda: self.run(self.details))
         menu.add_command(label="Currency index", command=lambda: self.show(
-            "Index {total}   /   Planner {planner}   /   Manual only {manual_only}\n\n".format(**coverage()) +
-            "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog())))
+            "Index {total}   /   Planner {planner}   /   Manual only {manual_only}\n\n".format(**coverage(self.db)) +
+            "\n".join(f"{e['name']}   /   {e['mode']}" for e in catalog(self.db))))
         menu.add_command(label="Preview selected currency", command=lambda: self.run(self.currency))
         menu.add_command(label="Socket effects", command=lambda: self.run(lambda: self.special("socketable")))
         menu.add_command(label="Desecration candidates", command=lambda: self.run(lambda: self.special("desecrated")))
@@ -316,7 +316,7 @@ class Workbench:
         popup = tk.Toplevel(self.root)
         popup.title(f"Additional expense  /  session {session}")
         ttk.Label(popup, text="Only add costs not already recorded. This will not change the bow.").pack(padx=15, pady=10)
-        currency = ttk.Combobox(popup, values=[e["name"] for e in catalog()], width=43, state="readonly")
+        currency = ttk.Combobox(popup, values=[e["name"] for e in catalog(self.db)], width=43, state="readonly")
         currency.pack()
         ttk.Label(popup, text="Quantity").pack()
         quantity = ttk.Entry(popup)

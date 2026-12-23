@@ -12,7 +12,7 @@ from .recovery import recovery_rank
 from .restart import budget_pick
 from .costs import _amount
 from .analysis import analyze_item, implicit_rolls
-from .currency import PROPERTY_ACTIONS, PARENT, CHAOS, TRACKABLE, preview, catalog
+from .currency import PROPERTY_ACTIONS, PARENT, CHAOS, TRACKABLE, preview
 
 
 def history(db, session):
@@ -311,7 +311,7 @@ def record_material(db, session, name, quantity, unit_exalt=None):
     """Explicit additional expenses only. Do not duplicate confirmed item changes."""
     if not db.execute("SELECT id FROM craft_sessions WHERE id=?", (session,)).fetchone():
         raise ValueError("Start a session first")
-    if name not in {e["name"] for e in catalog()}:
+    if not db.execute("SELECT 1 FROM currency_catalog WHERE name=?", (name,)).fetchone():
         raise ValueError("Choose a supported currency name")
     if type(quantity) is not int or not 1 <= quantity <= 2**63 - 1:
         raise ValueError("Expected a positive whole quantity")
