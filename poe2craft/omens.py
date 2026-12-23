@@ -4,6 +4,7 @@ from .guaranteed import REPLACEMENTS
 from .currency import PARENT, CHAOS, TRACKABLE
 
 OMENS = {
+    "light": ("annul", None),
     "the_blessed": ("divine", None),
     "sinistral_crystallisation": ("crystallisation", "prefix"),
     "dextral_crystallisation": ("crystallisation", "suffix"),

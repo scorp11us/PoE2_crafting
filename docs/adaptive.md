@@ -92,7 +92,7 @@ These effects never appear in the ordinary random pool. Use advanced copy for mu
 
 ## Current bow actions
 
-Enable **Adaptive plan**, enter an Alchemy rate or select an omen marked **first action** and supply both rates. The planner considers Alchemy on Normal or unfractured Magic bows, Sinistral and Dextral Alchemy, both Homogenising omens, Greater Exaltation, Greater Annulment and Whittling. These options apply to the current copy only. Subsequent branches use the regular adaptive actions. Copy again after each operation to reconsider these options. This is a limited lookahead and can underestimate strategies that require one of these actions later.
+Enable **Adaptive plan**, enter an Alchemy rate or select an omen marked **first action** and supply both rates. The planner considers Alchemy on Normal or unfractured Magic bows, Sinistral and Dextral Alchemy, both Homogenising omens, Greater Exaltation, Greater Annulment, Omen of Light and Whittling. Light selects only a removable desecrated modifier. These options apply to the current copy only. Subsequent branches use the regular adaptive actions. Copy again after each operation to reconsider these options. This is a limited lookahead and can underestimate strategies that require one of these actions later.
 
 ```powershell
 python -m poe2craft advise examples/bow-normal.txt examples/bow-alchemy.json --summary

@@ -271,3 +271,13 @@ Podgląd podaje zakres. Sesja rozlicza potwierdzoną zmianę implicitu.
 Planer porównuje Alchemy i 7 dodatkowych omenów na aktualnej kopii łuku.
 Liczy wspólne wyniki losowań, ale nie przewiduje użycia tych operacji
 w dalszych krokach. Po wklejeniu kolejnej kopii ocenia je ponownie.
+
+2026-12-22 | DATA-029 | CZĘŚCIOWO ROZWIĄZANE | Desecration
+RePoE 6e752dd potwierdza rodziny, zakresy, poziomy i strony 17 efektów.
+Wagi spawnu nie wystarczają do obliczenia szans całego zestawu ofert.
+Można potwierdzić Jawbone, sześć omenów i wynik po odsłonięciu moda.
+Pełna symulacja wyboru i ponownego losowania pozostaje otwarta.
+
+2026-12-22 | PLAN-034 | OGRANICZENIE | Hinekora's Lock
+Prognoza wymaga wpisania wyniku widocznego w grze. Program nie odczytuje
+wyniku z procesu gry. Koszt użytej blokady zapisujemy osobno.

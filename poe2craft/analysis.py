@@ -7,6 +7,7 @@ import re
 import sqlite3
 
 from .guaranteed import replacement_rows
+from .bow_special import revealed_rows
 from .bows import SHORT, ROOT
 from .catalog import find_base, normal_pool
 from .items import Item, ModifierText, parse_item
@@ -95,6 +96,8 @@ def implicit_rolls(db, snapshot, item):
 
 
 def _match(mod: ModifierText, row: dict):
+    if row["mod_id"].startswith("desecrated:") and not mod.desecrated:
+        return None
     if mod.kind != "plain" and mod.kind != row["affix"]:
         return None
     if mod.tier is not None and mod.tier != row["tier"]:
@@ -225,6 +228,11 @@ def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict
     base = _resolve_base(db, snapshot, item)
     pool = normal_pool(db, snapshot, base["base_id"], item.item_level)
     special = replacement_rows(db, snapshot, item.item_level) if base["class_id"] == "Bows" and item.rarity == "rare" else []
+    marked = [m for m in item.modifiers if m.desecrated]
+    if marked and (item.rarity != "rare" or base["class_id"] != "Bows" or len(marked) != 1):
+        raise ValueError("Only one revealed desecrated modifier on a Rare bow is supported")
+    if marked:
+        special.extend(revealed_rows(db, snapshot, item.item_level))
     explicit, issues = _resolve_modifiers(item, pool + special)
     changes = _adjustments(item, base, issues)
     if item.rarity == "unique" or base["class_id"] == "Charms":
@@ -241,6 +249,9 @@ def prepare_item(db: sqlite3.Connection, snapshot: int, text: str) -> tuple[dict
         if len(entry["matches"]) != 1:
             continue
         match = entry["matches"][0]
+        if match["mod_id"].startswith("desecrated:"):
+            entry["reveal"] = next(r for r in special if r["mod_id"] == match["mod_id"]
+                                   and r["tier"] == match["tier"])
         families = set(families_by_id[match["mod_id"]])
         if blocked & families:
             issues.append(f"Conflicting modifier families: {sorted(blocked & families)}")

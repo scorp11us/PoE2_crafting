@@ -5,7 +5,7 @@ from itertools import combinations
 
 from .analysis import ACTIONS, eligible_tiers, implicit_rolls, prepare_item, slots
 from .guaranteed import REPLACEMENTS, replacement_rows
-from .bow_special import AUGMENTS, JAWBONES, REVEALS, REVEAL_OMENS, reveal_preview
+from .bow_special import AUGMENTS, JAWBONES, REVEALS, REVEAL_OMENS, active_reveals, reveal_preview
 from .catalog import normal_pool
 from .essences import ESSENCES, essence_row
 
@@ -148,6 +148,8 @@ def preview_prepared(db, snapshot, item, pool, action, side=None):
                 tags[mod_id].add(tag)
             for mod in active & REPLACEMENTS.keys():
                 tags[mod].update(REPLACEMENTS[mod].tags)
+            for revealed in active_reveals(item):
+                tags[revealed["mod_id"]].update(revealed["tags"])
             shared = set().union(*(tags[m] for m in active))
             matching = [r for r in rows if not shared.isdisjoint(tags[r["mod_id"]])]
             return dict(result, outcomes=_weighted(matching), minimum_mod_level=FLOORS[action],
@@ -175,7 +177,7 @@ def preview_prepared(db, snapshot, item, pool, action, side=None):
             result["required_count"] = count
             model += f" Require {count} {side} modifiers."
         return dict(result, outcomes=_inclusion(catalog, capacity, 4), model=model)
-    special = replacement_rows(db, snapshot, item["item_level"])
+    special = replacement_rows(db, snapshot, item["item_level"]) + active_reveals(item)
     if action in REPLACEMENTS:
         row = next((r for r in special if r["mod_id"] == action), None)
         if rarity != "rare" or not row:
@@ -202,6 +204,9 @@ def preview_prepared(db, snapshot, item, pool, action, side=None):
         return dict(result, model="Value ranges only. No distribution assumed.",
                     ranges=[dict(m, ranges=ranges[m["mod_id"], m["tier"]]) for m in movable])
     choices = [m for m in movable if not side or m["affix"] == side]
+    if omen == "light":
+        choices = [e["matches"][0] for e in item["explicit"]
+                   if e["input"]["desecrated"] and not e["input"]["fractured"]]
     if not choices:
         raise UnavailableRoll("No eligible modifier")
     if omen == "greater_annulment":
@@ -250,8 +255,10 @@ def catalog():
     for name in sorted(set(names + materials + extra) | AUGMENTS):
         action = by_name.get(name)
         mode = "manual ledger"
-        if name in reveal_names:
-            mode = "Desecration candidates"
+        if name == "Hinekora's Lock":
+            mode = "manual forecast and expense"
+        elif name in reveal_names:
+            mode = "Desecration candidates and confirmation"
         elif name in AUGMENTS:
             mode = "socket effect"
         elif action in ROLLS or action in ESSENCES:

@@ -11,7 +11,7 @@ def special_effects(db, snapshot, pool):
     if pool not in ("socketable", "desecrated"):
         raise ValueError("Choose socketable or desecrated")
     records = db.execute("""
-        SELECT name, affix, families, tags, template, ranges, mod_level, tier
+        SELECT mod_id, name, affix, families, tags, template, ranges, mod_level, tier
         FROM bow_special WHERE snapshot_id=? AND pool=? ORDER BY name, template
     """, (snapshot, pool))
     result = []
@@ -24,6 +24,13 @@ def special_effects(db, snapshot, pool):
             value = f"{low:g}" if low == high else f"({low:g}–{high:g})"
             text = text.replace("{" + str(i) + "}", value)
         row["text"] = text
+        if pool == "desecrated":
+            row["mod_id"] = "desecrated:" + row["mod_id"]
+            # The combined export merges tags across classes. Bow owner's
+            # name agrees with the RePoE bow-specific modifier in all 17 rows.
+            owner = row["name"].lower().removeprefix("of ").removesuffix("'s")
+            if owner in ("amanamu", "ulaman", "kurgal"):
+                row["tags"] = [t for t in row["tags"] if not t.endswith("_mod")] + [owner + "_mod"]
         result.append(row)
     if not result:
         raise ValueError(f"No {pool} data. Reimport a mods.json containing this pool.")
@@ -52,6 +59,7 @@ def socket_change(db, snapshot, old, new):
 # PoE-Craft currencies2.json uses modifier-level bounds, not item level caps.
 JAWBONES = {"gnawed_jawbone": (0, 64), "preserved_jawbone": (0, None), "ancient_jawbone": (40, None)}
 REVEAL_OMENS = {
+    "abyssal_echoes": (None, None),
     "sinistral_necromancy": ("prefix", None), "dextral_necromancy": ("suffix", None),
     "the_sovereign": (None, "ulaman_mod"), "the_liege": (None, "amanamu_mod"),
     "the_blackblooded": (None, "kurgal_mod"),
@@ -64,6 +72,8 @@ def reveal_preview(db, snapshot, item, pool, code, side):
     bone, omen = REVEALS[code]
     if item["rarity"] != "rare":
         raise ValueError("A Jawbone requires a Rare bow")
+    if any(e["input"]["desecrated"] for e in item["explicit"]):
+        raise ValueError("This bow already has a desecrated modifier")
     if omen and side:
         raise ValueError("Choose one reveal omen or a side")
     if omen:
@@ -87,7 +97,20 @@ def reveal_preview(db, snapshot, item, pool, code, side):
                if eligible(r, r["mod_level"]) and (not tag or tag in r["tags"])]
     ordinary = [dict(mod_id=r["mod_id"], name=r["name"], tier=r["tier"], affix=r["affix"])
                 for r in pool if eligible(r, r["min_item_level"])]
+    model = "Candidate tiers only. The distribution of revealed choices is unknown."
+    if omen == "abyssal_echoes":
+        model += " One reroll of the options. Confirm only if the reroll was used."
     return dict(currency=bone.replace("_", " ").title(), omen=omen, side=side,
                 verification="unverified", minimum_mod_level=low, maximum_mod_level=ceiling,
-                model="Candidate tiers only. Reveal weights and selection rules are unknown.",
+                model=model,
                 guaranteed_tag=tag, special_candidates=special, ordinary_candidates=ordinary)
+
+def revealed_rows(db, snapshot, level):
+    """Match only explicitly marked effects. They have no ordinary spawn weight."""
+    return [dict(r, min_item_level=r["mod_level"], group_id=r["families"][0],
+                 tier_name=r["name"], name=r["template"], weight=0)
+            for r in special_effects(db, snapshot, "desecrated") if r["mod_level"] <= level]
+
+
+def active_reveals(item):
+    return [e["reveal"] for e in item["explicit"] if "reveal" in e]

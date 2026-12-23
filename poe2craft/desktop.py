@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
 
-from .bow_special import REVEALS, AUGMENTS, special_effects
+from .bow_special import JAWBONES, REVEAL_OMENS, REVEALS, AUGMENTS, special_effects
 from .advisor import advise, summary
 from .bows import bow_list, SHORT
 from .guaranteed import REPLACEMENTS, replacement_rows
@@ -89,6 +89,7 @@ class Workbench:
         menu.add_command(label="Desecration candidates", command=lambda: self.run(lambda: self.special("desecrated")))
         menu.add_command(label="Essences and alloys", command=lambda: self.run(self.effects))
         menu.add_command(label="Other rates", command=lambda: self.run(self.prices))
+        menu.add_command(label="Hinekora's Lock forecast", command=lambda: self.run(self.forecast))
         menu.add_command(label="Log expense", command=lambda: self.run(self.expense))
         if not names:
             raise ValueError("No bow bases in this snapshot")
@@ -255,11 +256,12 @@ class Workbench:
         tabs = ttk.Notebook(popup)
         tabs.grid(row=1, column=0, padx=8)
         names = {key: key.replace("_", " ").title() for key in OMENS}
+        reveal_rates = {k: k.replace("_", " ").title() for k in (*JAWBONES, *REVEAL_OMENS)}
         orbs = {k: v for k, v in TRACKABLE.items()
                 if k not in ESSENCES and k not in REPLACEMENTS and k not in ("transmute", "augment", "regal", "exalt")}
         augments = sorted(AUGMENTS)
         pages = [(f"Sockets {i // 24 + 1}", {k: k for k in augments[i:i+24]}) for i in range(0, len(augments), 24)]
-        for label, entries in (("Orbs", orbs), ("Omens", names), *pages,
+        for label, entries in (("Orbs", orbs), ("Omens", names), ("Abyss", reveal_rates), *pages,
                                ("Rare replacements", {k: v.name for k, v in REPLACEMENTS.items()}),
                                ("Essences", {k: v.name for k, v in ESSENCES.items()})):
             page = ttk.Frame(tabs, padding=8)
@@ -368,13 +370,41 @@ class Workbench:
         self.show(summary(result))
         self.status.set(f"Session {self.session} started. Goals and prices fixed until next start.")
 
+    def forecast(self):
+        if not self.session:
+            raise ValueError("Start a session first")
+        self.watch.set(False)
+        self.status.set("Clipboard monitoring paused. Resume it after reviewing the actual bow.")
+        popup = tk.Toplevel(self.root)
+        popup.title("Hinekora's Lock • forecast only")
+        ttk.Label(popup, text="Edit the copy to match the result shown in game. No changes will be saved.").pack(pady=6)
+        action = ttk.Combobox(popup, values=[*TRACKABLE, *COMBINATIONS, *REVEALS], width=42, state="readonly")
+        action.pack()
+        if self.action.get() not in ("Infer", "restart", "socket"):
+            action.set(self.action.get())
+        copy = ScrolledText(popup, width=74, height=14)
+        copy.pack(padx=10, pady=8)
+        copy.insert("1.0", history(self.db, self.session)[-1]["item_text"])
+        error = ttk.Label(popup, wraplength=500)
+        error.pack()
+
+        def compare():
+            try:
+                result = observe(self.db, self.session, copy.get("1.0", "end-1c"), action.get(), forecast=True)
+            except ValueError as exc:
+                error.configure(text=str(exc))
+                return
+            self.show(summary(result))
+            popup.destroy()
+
+        ttk.Button(popup, text="Evaluate without recording", command=lambda: self.run(compare)).pack(pady=8)
+        popup.grab_set()
+
     def record(self, copied=None, *, unchanged_chaos=False):
         if not self.session:
             raise ValueError("Start a session first")
         text = copied or self.text.get("1.0", "end-1c")
         confirm = None if copied or self.action.get() == "Infer" else self.action.get()
-        if confirm in REVEALS:
-            raise ValueError("Jawbones support candidate previews only. Record the expense manually.")
         result = observe(self.db, self.session, text, confirm, unchanged_chaos=unchanged_chaos)
         self.last = text
         self.action.current(0)

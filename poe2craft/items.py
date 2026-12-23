@@ -11,6 +11,7 @@ class ModifierText:
     tier: int | None = None
     name: str | None = None
     fractured: bool = False
+    desecrated: bool = False
 
 
 @dataclass(frozen=True)
@@ -25,8 +26,8 @@ class Item:
     property_lines: tuple[str, ...] = ()
 
 
-_HEADER = re.compile(r'\{\s*(Implicit|Prefix|Suffix|Rune|Enchant) Modifier\b(.*)\}', re.I)
-_MARKER = re.compile(r'\s*\((implicit|rune|enchant|fractured)\)$', re.I)
+_HEADER = re.compile(r'\{\s*(?:(Desecrated)\s+)?(Implicit|Prefix|Suffix|Rune|Enchant) Modifier\b(.*)\}', re.I)
+_MARKER = re.compile(r'\s*\((implicit|rune|enchant|fractured|desecrated)\)$', re.I)
 _FLAGS = {"Corrupted", "Twice Corrupted", "Mirrored", "Unidentified", "Sanctified"}
 _RARITIES = {"normal", "magic", "rare", "unique"}
 
@@ -39,7 +40,8 @@ def _modifier_section(lines: list[str]):
         pos += 1
         header = _HEADER.fullmatch(line)
         if header:
-            kind, details = header.groups()
+            marker_type, kind, details = header.groups()
+            desecrated = bool(marker_type)
             tier = re.search(r"\(Tier:\s*(\d+)\)", details, re.I)
             if "tier:" in details.lower() and not tier:
                 raise ValueError(f"Unsupported tier in {line}")
@@ -51,23 +53,26 @@ def _modifier_section(lines: list[str]):
                 marker = _MARKER.search(stat)
                 if marker:
                     label = marker[1].lower()
-                    if label not in (kind.lower(), "fractured"):
+                    if label not in (kind.lower(), "fractured", "desecrated"):
                         break
+                    desecrated |= label == "desecrated"
                     fractured |= label == "fractured"
                     stat = stat[:marker.start()]
                 stats.append(stat)
                 pos += 1
             if not stats:
                 raise ValueError(f"Missing stats for {line}")
+            if desecrated and kind.lower() not in ("prefix", "suffix"):
+                raise ValueError("Expected a desecrated prefix or suffix")
             yield ModifierText("\n".join(stats), kind.lower(),
                                int(tier[1]) if tier else None,
-                               name[1] if name else None, fractured)
+                               name[1] if name else None, fractured, desecrated)
         else:
             marker = _MARKER.search(line)
             label = marker[1].lower() if marker else "plain"
             yield ModifierText(line[:marker.start()] if marker else line,
-                               "plain" if label == "fractured" else label,
-                               fractured=label == "fractured")
+                               "plain" if label in ("fractured", "desecrated") else label,
+                               fractured=label == "fractured", desecrated=label == "desecrated")
 
 
 def parse_item(text: str) -> Item:

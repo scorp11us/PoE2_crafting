@@ -31,7 +31,7 @@ def opening_actions(db, snapshot, item, rows, grade, enabled, prices, remaining,
             continue
         if family in ("chaos", "annul") and not repairs:
             continue
-        if family == "annul" and len(item["explicit"]) <= 2:
+        if family == "annul" and len(item["explicit"]) <= (2 if omen == "greater_annulment" else 1):
             continue
         if omen == "greater_exaltation":
             actions[code] = dict(draws=2, side=None, pool=orb)
@@ -84,6 +84,9 @@ def outcomes(view, initial, pools, keys, conflicts, capacity, bit_for, masks):
     elif view["branches"]:
         for branch in view["branches"]:
             removed = bit_for(branch["selected"])
+            if "replacement" not in branch:
+                yield removed, initial ^ removed, branch["probability"]
+                continue
             for row in branch["replacement"]:
                 yield removed, (initial ^ removed) | bit_for(row), branch["probability"] * row["probability"]
     else:

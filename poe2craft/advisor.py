@@ -5,7 +5,7 @@ from fractions import Fraction
 from functools import lru_cache
 
 from .guaranteed import REPLACEMENTS, replacement_rows
-from .bow_special import AUGMENTS
+from .bow_special import AUGMENTS, JAWBONES, REVEAL_OMENS, active_reveals
 from .adaptive import recommend, summary_lines
 from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
@@ -280,7 +280,7 @@ def update_adaptive(db, report, config, prices, remaining):
     blank = dict(item, rarity="normal", matched_counts=Counter())
     pools, limits, _, _ = _draw_pools(db, snapshot, blank, rows, flag, omens, config.get("essences") or [], [])
     counts = report.get("ledger", {}).get("confirmed", {})
-    left = max(0, config.get("omen_limit", 1) - sum(n for code, n in counts.items() if code in OMENS))
+    left = max(0, config.get("omen_limit", 1) - sum(n for code, n in counts.items() if code in OMENS or code in REVEAL_OMENS))
     used = sum(n for code, n in counts.items() if code == "annul" or code in CHAOS or code in REPLACEMENTS)
     repairs = max(0, 2 - used)
     fresh = config.get("fresh_base_cost")
@@ -292,6 +292,7 @@ def update_adaptive(db, report, config, prices, remaining):
     if REPLACEMENTS.keys() & (prices.keys() | active):
         rows.extend(r for r in replacement_rows(db, snapshot, item["item_level"])
                     if r["mod_id"] in prices or r["mod_id"] in active)
+    rows.extend(active_reveals(item))
     report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
                                    prices, remaining, left, omens=omens, repairs=repairs, openings=openings,
                                    fresh=None if fresh is None else _amount(fresh))
@@ -325,7 +326,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
         raise ValueError(" / ".join(item["issues"]))
     if rates is None:
         rates = {}
-    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys() - OMENS.keys() - AUGMENTS:
+    if not isinstance(rates, dict) or set(rates) - TRACKABLE.keys() - OMENS.keys() - AUGMENTS - JAWBONES.keys() - REVEAL_OMENS.keys():
         raise ValueError("Use action names for rates")
     prices = {k: _amount(v) for k, v in rates.items()}
     prices.setdefault("exalt", Fraction(1))
@@ -338,6 +339,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     catalog.extend(replacement_rows(db, snapshot, 72))
     raw_goals = goals
     goals = _goals(catalog, goals)
+    catalog.extend(active_reveals(item))
     required = sum(1 << i for i, g in enumerate(goals) if g["priority"] == "required")
 
     flag = _goal_flag(goals)
@@ -466,7 +468,8 @@ def summary(report):
     lines.extend(report["warnings"])
     for entry in item["explicit"]:
         m = entry["matches"][0]
-        lines.append(f"{m['affix'].title()} T{m['tier']}  " + entry["input"]["text"].replace("\n", " / "))
+        mark = "Desecrated " if entry["input"]["desecrated"] else ""
+        lines.append(f"{mark}{m['affix'].title()} T{m['tier']}  " + entry["input"]["text"].replace("\n", " / "))
     if report["minimum_ilvl"] is None:
         lines.append("Required goals conflict even on a fresh base.")
     else:

@@ -370,6 +370,28 @@ class BowTests(unittest.TestCase):
         self.assertEqual(len(history(self.db, session)), 1)
         self.assertIsNone(record_material(self.db, session, "Artificer's Orb", 1)["remaining"])
 
+    def test_foreseen_result_is_read_only(self):
+        config = dict(self.config, adaptive=True, rates=dict(chaos=1, sinistral_erasure="0.5"), budget=3)
+        session, _ = start(self.db, self.snapshot, bow("Rare", "Damage 2\nSpeed"), config)
+        original = resume(self.db, session)
+        changed = bow("Rare", "Damage 3\nSpeed")
+        count = self.db.total_changes
+        with self.assertRaises(ValueError):
+            observe(self.db, session, changed, forecast=True)
+        with self.assertRaises(ValueError):
+            observe(self.db, session, changed, "chaos+dextral_erasure", forecast=True)
+        action = "chaos+sinistral_erasure"
+        prediction = observe(self.db, session, changed, action, forecast=True)
+        self.assertIn("Foreseen result only", summary(prediction))
+        self.assertEqual(prediction["ledger"]["remaining"], 1.5)
+        self.assertEqual(prediction["adaptive"]["repairs_left"], 1)
+        self.assertEqual(prediction["adaptive"]["omen_limit"], 0)
+        self.assertEqual(self.db.total_changes, count)
+        self.assertEqual(resume(self.db, session), original)
+        actual = observe(self.db, session, changed, action)
+        self.assertEqual(actual["ledger"], prediction["ledger"])
+        self.assertEqual(actual["adaptive"], prediction["adaptive"])
+
     def test_property_session(self):
         session, _ = start(self.db, self.snapshot, bow(), dict(
             self.config, rates=dict(self.config["rates"], whetstone="0.1", artificer="0.25")))
@@ -454,6 +476,19 @@ class BowTests(unittest.TestCase):
         ui.omen_limit.set(2)
         ui.begin()
         self.assertIn("Adaptive plan", ui.output.get("1.0", "end"))
+        ui.watch.set(True)
+        ui.action.set("transmute")
+        ui.forecast()
+        self.assertFalse(ui.watch.get())
+        forecast = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+        field = next(w for w in forecast.winfo_children() if w.winfo_class() == "Frame").winfo_children()
+        editor = next(w for w in field if w.winfo_class() == "Text")
+        editor.delete("1.0", "end")
+        editor.insert("1.0", bow("Magic", "Speed"))
+        next(w for w in forecast.winfo_children() if w.winfo_class() == "TButton").invoke()
+        self.assertIn("Foreseen result only", ui.output.get("1.0", "end"))
+        self.assertEqual(len(history(self.db, ui.session)), 1)
+        ui.action.set("Infer")
         ui.adaptive.set(False)
         ui.omen_limit.set(1)
         ui.essences["battle"].set(False)

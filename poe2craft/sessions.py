@@ -3,7 +3,7 @@
 from collections import Counter
 import json
 
-from .bow_special import socket_change
+from .bow_special import REVEALS, socket_change
 from .omens import COMBINATIONS, expand_prices
 from .advisor import advise, update_adaptive
 from .guaranteed import REPLACEMENTS
@@ -34,7 +34,7 @@ def _mods(item):
     result = Counter()
     for entry in item["explicit"]:
         m = entry["matches"][0]
-        result[m["mod_id"], m["tier"], tuple(m["values"]), entry["input"]["fractured"]] += 1
+        result[m["mod_id"], m["tier"], tuple(m["values"]), entry["input"]["desecrated"], entry["input"]["fractured"]] += 1
     return result
 
 
@@ -61,10 +61,18 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
     if unchanged and not added and not removed and old["rarity"] == new["rarity"]:
         raise ValueError("No change in recognized modifiers")
     action = None
-    if unchanged and len(added) == 1 and not removed and not added[0][-1] and added[0][0] not in REPLACEMENTS:
+    if unchanged and len(added) == 1 and not removed and not any(added[0][-2:]) and added[0][0] not in REPLACEMENTS:
         action = next((op["action"] for op in old["operation_preview"]
                        if op["result_rarity"] == new["rarity"]), None)
-    if confirm == "socket":
+    if confirm in REVEALS:
+        view = preview(db, snapshot, previous_text, confirm)
+        allowed = {(r["mod_id"], r["tier"]) for k in ("special_candidates", "ordinary_candidates")
+                   for r in view[k]}
+        if (not unchanged or removed or len(added) != 1 or not added[0][-2] or added[0][-1]
+                or added[0][:2] not in allowed or new["rarity"] != "rare"):
+            raise ValueError("Expected one matching revealed desecrated modifier")
+        action = confirm
+    elif confirm == "socket":
         if added or removed or old["rarity"] != new["rarity"]:
             raise ValueError("Socket confirmation requires unchanged rarity and explicit modifiers")
         action = socket_change(db, snapshot, old, new)
@@ -89,6 +97,8 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
             return (row["mod_id"], row["tier"]) == value[:2]
 
         valid = False
+        if any(m[-2] for m in added) and confirm not in ("divine", "fracture"):
+            raise ValueError("Use the Jawbone action for a new desecrated modifier")
         if omen == "the_blessed":
             def other_effects(item):
                 return [m for m in item["additional_effects"] if m["kind"] != "implicit"]
@@ -113,7 +123,7 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
                      and all(not m[-1] and m[:2] in eligible for m in after)
                      and (not omen or new["matched_counts"][view["side"]] == view["required_count"]))
         elif unchanged and same and confirm == "divine":
-            valid = ({m[:2] for m in before} == {m[:2] for m in after}
+            valid = ({(m[:2], m[-2]) for m in before} == {(m[:2], m[-2]) for m in after}
                      and not any(m[-1] for m in removed + added))
         elif unchanged and same and len(removed) == 1 and not removed[0][-1]:
             if confirm in REPLACEMENTS:
@@ -126,7 +136,7 @@ def _transition(db, snapshot, previous_text, old, new, confirm, *, session):
                             any(matches(r, added[0]) for r in b["replacement"])
                             for b in view["branches"])
             elif confirm == "fracture":
-                valid = added == [(*removed[0][:3], True)]
+                valid = added == [(*removed[0][:-1], True)]
         if not valid:
             raise ValueError("Confirmed operation does not match the observed transition")
         action = confirmed_code
@@ -149,7 +159,10 @@ def _unchanged_chaos(db, snapshot, text, confirm):
     raise ValueError("This Chaos Orb cannot restore the same modifier and tier")
 
 
-def observe(db, session, text, confirm=None, *, unchanged_chaos=False):
+def observe(db, session, text, confirm=None, *, unchanged_chaos=False, forecast=False):
+    """Validate a real or foreseen outcome. Forecasts never enter the database."""
+    if forecast and (not confirm or confirm == "restart"):
+        raise ValueError("Select the currency for the foreseen result")
     row = db.execute("SELECT * FROM craft_sessions WHERE id=?", (session,)).fetchone()
     if not row:
         raise ValueError("Unknown session")
@@ -165,6 +178,11 @@ def observe(db, session, text, confirm=None, *, unchanged_chaos=False):
         old = analyze_item(db, snapshot, previous["item_text"])
         action, status, delta = _transition(db, snapshot, previous["item_text"], old,
                                             report["item"], confirm, session=session)
+    if forecast:
+        report["forecast"] = {"action": action, "delta": delta}
+        report["warnings"].insert(0, "Foreseen result only. Projected spending includes the selected operation. "
+                                     "Log the Lock separately if consumed. Session unchanged.")
+        return _balance(db, session, report, config, projected=action)
     with db:
         db.execute("INSERT INTO craft_events(session,step,item_text,action,status,delta) "
                    "VALUES (?,?,?,?,?,?)", (session, previous["step"] + 1, text,
@@ -184,8 +202,8 @@ def _current(db, snapshot, text, config):
     return report
 
 
-def _balance(db, session, report, config):
-    report["ledger"], remaining = _ledger(db, session)
+def _balance(db, session, report, config, *, projected=None):
+    report["ledger"], remaining = _ledger(db, session, projected=projected)
     budget_pick(report, remaining)
     rates = expand_prices({k: _amount(v) for k, v in {"exalt": 1, **(config.get("rates") or {})}.items()})
     update_adaptive(db, report, config, rates, remaining)
@@ -222,7 +240,7 @@ def ledger(db, session):
     return _ledger(db, session)[0]
 
 
-def _ledger(db, session):
+def _ledger(db, session, *, projected=None):
     row = db.execute("SELECT config FROM craft_sessions WHERE id=?", (session,)).fetchone()
     if not row:
         raise ValueError("Unknown session")
@@ -233,10 +251,15 @@ def _ledger(db, session):
     spent = _amount(config.get("base_cost", 0))
     counts = Counter()
     pending = 0
-    for event in history(db, session)[1:]:
+    events = history(db, session)[1:]
+    if projected is not None:
+        events.append(dict(action=projected, status="confirmed"))
+    for event in events:
         action = event["action"]
         if event["status"] == "confirmed":
             components = COMBINATIONS.get(action, (action,))
+            if action in REVEALS:
+                components = tuple(part for part in REVEALS[action] if part)
             counts.update(components)
             spent += sum(rates.get(k, 0) for k in components)
             if all(k in rates for k in components):
@@ -265,7 +288,7 @@ def confirm_last(db, session, action):
     previous, current = events[-2:]
     old = analyze_item(db, snapshot, previous["item_text"])
     new = analyze_item(db, snapshot, current["item_text"])
-    if action not in ("restart", "socket") and action not in TRACKABLE and action not in COMBINATIONS:
+    if action not in ("restart", "socket") and action not in TRACKABLE and action not in COMBINATIONS and action not in REVEALS:
         raise ValueError("Select the currency used for this change")
     action, _, _ = _transition(db, snapshot, previous["item_text"], old, new, action, session=session)
     with db:

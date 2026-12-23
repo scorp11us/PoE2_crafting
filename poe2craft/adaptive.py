@@ -96,7 +96,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
     special = {}
     for row in rows:
         code = row["mod_id"]
-        if code in REPLACEMENTS:
+        if code in REPLACEMENTS or code.startswith("desecrated:"):
             key = int(row["affix"] == "suffix"), frozenset(row["families"]), flag(row)
             keys.setdefault(key, 1 << len(keys))
             if code in costs:
@@ -442,7 +442,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
                 if orb in REPLACEMENTS:
                     if row["mod_id"] != orb:
                         continue
-                elif row["mod_id"] in REPLACEMENTS:
+                elif row["mod_id"] in REPLACEMENTS or row["mod_id"].startswith("desecrated:"):
                     continue
                 elif orb in ESSENCES:
                     spec = ESSENCES[orb]

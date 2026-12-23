@@ -29,7 +29,7 @@ After importing the catalog, launch the [bow workshop](docs/bow-advisor.md) or c
 
 The desktop starts with [Adaptive plan](docs/adaptive.md) enabled. It compares continuing with additions, repairing a Rare bow and buying one replacement. Enter Annulment or Chaos prices to enable repairs and **Fresh** to enable replacement. See the [worked example](docs/adaptive.md#continue-repair-or-start-over). For the CLI add `"adaptive": true` to a plan. The adaptive example uses profile 1.0 and extras.json.
 
-The [currency index](docs/bow-audit.md#currency-and-materials) covers 367 names. Ten omens participate throughout planning. [Seven more](docs/adaptive.md#current-bow-actions) can be compared on the current bow. Omen of the Blessed supports implicit previews and confirmation. Five additional omens filter [Jawbone candidates](docs/bow-audit.md#socket-effects-and-jawbones).
+The [currency index](docs/bow-audit.md#currency-and-materials) covers 367 names. Ten omens participate throughout planning. [Eight more](docs/adaptive.md#current-bow-actions) can be compared on the current bow. Omen of the Blessed supports implicit previews and confirmation. Six more support [Jawbone confirmation](docs/bow-audit.md#socket-effects-and-jawbones). Use the Hinekora’s Lock forecast to evaluate a manually entered result without changing the saved session.
 
 Use [Rare replacements](docs/adaptive.md#perfect-essences-and-alloys) to plan six Perfect Essences and six Alloys with optional Crystallisation omens. This requires bow profile 1.0 and extras.json.
 

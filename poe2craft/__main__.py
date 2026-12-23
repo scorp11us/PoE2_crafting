@@ -176,9 +176,11 @@ def main():
     update_item = commands.add_parser("observe", help="Record a bow and recalculate plans")
     update_item.add_argument("session", type=int)
     update_item.add_argument("file", type=Path)
+    update_item.add_argument("--forecast", action="store_true",
+                             help="Evaluate a manually entered foreseen result without saving it")
     update_item.add_argument("--unchanged-chaos", action="store_true",
                              help="Count one explicitly confirmed Chaos roll with identical bow text")
-    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS, "restart", "socket"])
+    update_item.add_argument("--confirm", choices=[*TRACKABLE, *COMBINATIONS, *REVEALS, "restart", "socket"])
     material = commands.add_parser("spend", help="Log an additional expense without changing the item")
     material.add_argument("session", type=int)
     material.add_argument("name")
@@ -229,7 +231,7 @@ def main():
                 return
             if args.command == "observe":
                 result = observe(db, args.session, args.file.read_text(encoding="utf-8-sig"), args.confirm,
-                                 unchanged_chaos=args.unchanged_chaos)
+                                 unchanged_chaos=args.unchanged_chaos, forecast=args.forecast)
                 print(advisor_summary(result))
                 return
             if args.command == "advise":
