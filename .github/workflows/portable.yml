@@ -1,0 +1,43 @@
+name: Portable Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'poe2craft/**'
+      - 'portable.py'
+      - 'build-portable.ps1'
+      - '.github/workflows/portable.yml'
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: YacineBedd/PoE-Craft
+          ref: b8aecd31f15e10987344466bde6010dfb31b2fdb
+          path: reference/PoE-Craft-main/PoE-Craft-main
+          sparse-checkout: scraper/out
+          persist-credentials: false
+      - run: python -m pip install pyinstaller==6.16.0
+      - name: Build and verify executable
+        shell: pwsh
+        run: |
+          ./build-portable.ps1
+          Copy-Item reference/PoE-Craft-main/PoE-Craft-main/LICENSE portable-out/PoE-Craft-LICENSE.txt
+          Copy-Item START-PL.txt portable-out/
+          Get-FileHash portable-out/PoE2-Bow.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PoE2-Bow-Windows-x64
+          path: portable-out/
+          if-no-files-found: error
