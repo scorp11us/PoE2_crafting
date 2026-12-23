@@ -11,7 +11,7 @@ from .analysis import ACTIONS, prepare_item, slots
 from .catalog import normal_pool
 from .bow_profile import PROFILE
 from .bows import DISPUTED
-from .currency import CHAOS, FLOORS, ROLLS, TRACKABLE
+from .currency import CHAOS, FLOORS, ROLLS, TRACKABLE, PARENT, preview_prepared, UnavailableRoll
 from .openers import opening_actions
 from .omens import ADVISOR_OMENS, OPENING_OMENS, COMBINATIONS, OMENS, expand_prices, label as action_label, variants
 from .restart import budget_pick, compare_repairs
@@ -263,8 +263,36 @@ def _draw_pools(db, snapshot, item, rows, flag, omens, essences, warnings):
     return pools, limits, choices, enabled
 
 
+def grade_odds(db, report, action):
+    """One draw hitting any missing required goal, independent of later plan steps."""
+    family = "chaos" if action in CHAOS else PARENT.get(action)
+    if not family:
+        return None
+    item = report["item"]
+    missing = [g for g in report["goals"] if not g["met"] and g["priority"] == "required"]
+    if not missing:
+        return None
+    flag = _goal_flag(missing)
+    snapshot = item["snapshot_id"]
+    pool = normal_pool(db, snapshot, item["base_id"], item["item_level"],
+                       blocked_families=tuple(item["blocked_families"]))
+    odds = []
+    for prefix in ("", "greater_", "perfect_"):
+        try:
+            roll = preview_prepared(db, snapshot, item, pool, prefix + family)
+        except UnavailableRoll:
+            odds.append(None)
+            continue
+        hits = sum(r["probability"] for r in roll["outcomes"] if flag(r))
+        for branch in roll["branches"]:
+            hits += branch["probability"] * sum(r["probability"] for r in branch["replacement"] if flag(r))
+        odds.append(hits)
+    return dict(action=action, odds=odds)
+
+
 def update_adaptive(db, report, config, prices, remaining):
     """Replan after the ledger has accounted for the latest observed action."""
+    report.pop("grade_comparison", None)
     if not config.get("adaptive") or report["status"] == "complete":
         return
     if config.get("budget") is not None and remaining is None:
@@ -298,6 +326,9 @@ def update_adaptive(db, report, config, prices, remaining):
                                    prices, remaining, left, omens=omens, repairs=repairs, openings=openings,
                                    fresh=None if fresh is None else _amount(fresh),
                                    alchemy_omens=tuple(o for o in enabled if OMENS[o][0] == "alchemy"))
+    first = report["adaptive"].get("first")
+    if first and config.get("grade") == "compare":
+        report["grade_comparison"] = grade_odds(db, report, first)
 
 
 def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None, grade="standard",

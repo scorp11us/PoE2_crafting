@@ -51,6 +51,26 @@ class Economics(unittest.TestCase):
         report = advise(self.db, self.sid, text, GOALS, adaptive=True, overlay_options=True)
         return compare(self.db, self.sid, text, GOALS, report, dict(PRICES, **changes))
 
+    def test_overlay_grade_odds(self):
+        from unittest.mock import patch
+        from contextlib import nullcontext
+        from poe2craft.quickbow import calculate, recommendation
+        from poe2craft.overlay import guidance
+        text = "Item Class: Bows\nRarity: Normal\nDualstring Bow\n--------\nItem Level: 81"
+        goals = [dict(mod="IncreaseSocketedGemLevel", tier=1)]
+        with patch("poe2craft.quickbow.open_catalog", return_value=nullcontext(self.db)):
+            report = calculate(None, self.sid, text, goals)
+        title, hint = recommendation(report)
+        self.assertIn("Perfect", title)
+        self.assertIn("T1", hint)
+        self.assertIn("Greater", hint)
+        self.assertIn("Perfect", guidance(report)[1])
+        self.assertIn("Next roll", recommendation(report, True)[1])
+        for code, odds in zip(("transmute", "greater_transmute", "perfect_transmute"),
+                              report["grade_comparison"]["odds"], strict=True):
+            route = next(r for r in report["strategies"] if r["plan"][0] == code)
+            self.assertAlmostEqual(odds, route["next_goal_odds"][0])
+
     def test_desecrated_overlay(self):
         from tests.test_desecration import REVEALED
         self.assertIn("best", self.evaluate(REVEALED))

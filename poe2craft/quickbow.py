@@ -7,6 +7,7 @@ from tkinter import ttk
 from concurrent.futures import ThreadPoolExecutor
 
 from .advisor import advise
+from .overlay import grade_hint
 from .economy import base_key, compare
 from .market import Market, MODES
 from .prices_ui import base_quote, editor, price_set, read_prices
@@ -44,7 +45,7 @@ def describe(item, english=False):
 
 def calculate(path, snapshot, text, goals, prices=None, source=None):
     with open_catalog(path) as db:
-        report = advise(db, snapshot, text, goals, adaptive=True, overlay_options=True)
+        report = advise(db, snapshot, text, goals, adaptive=True, overlay_options=True, grade="compare")
         if prices:
             report["economy"] = compare(db, snapshot, text, goals, report, prices)
             if report["economy"]:
@@ -91,6 +92,9 @@ def recommendation(report, english=False):
             lines.append(" → ".join(label(code) for code in economy["restart_plan"]))
         else:
             lines.append(tr("Current attempt", "Obecna próba") + " ≈ " + _chance(best["chance"], 2))
+        if report.get("grade_comparison"):
+            lines.append(tr("Chance plan", "Plan szans") + " · " + label(report["grade_comparison"]["action"]))
+            lines.append(grade_hint(report, english))
         return title, "\n".join(lines)
     plan = report.get("adaptive", {})
     missing = [i for i, g in enumerate(report["goals"]) if not g["met"] and g["priority"] == "required"]
@@ -121,7 +125,9 @@ def recommendation(report, english=False):
                 return title, "\n".join(lines)
         return tr("No available route", "Brak dostępnej ścieżki"), tr("Check occupied slots and selected goals.", "Sprawdź zajęte miejsca i wybrane cele.")
     hint = tr("Chance for full plan", "Szansa całego planu") + " ≈ " + _chance(plan["probability"], 3)
-    if len(missing) == 1:
+    if report.get("grade_comparison"):
+        hint += "\n" + grade_hint(report, english)
+    elif len(missing) == 1:
         for route in report["strategies"]:
             if route["plan"][0] == plan["first"]:
                 chance = route["next_goal_odds"][missing[0]]

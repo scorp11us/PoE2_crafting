@@ -5,6 +5,38 @@ from .adaptive import _chance
 from .omens import label
 
 
+def grade_hint(report, english=False):
+    comparison = report.get("grade_comparison")
+    if not comparison:
+        return ""
+    base, greater, perfect = comparison["odds"]
+    missing = [g for g in report["goals"] if not g["met"] and g["priority"] == "required"]
+    if len(missing) > 1:
+        target = "any missing goal" if english else "dowolny brakujący cel"
+    else:
+        tier = missing[0].get("tier")
+        target = ("T1" if tier == 1 else f"T{tier}+" if tier else ("any tier" if english else "dowolny tier"))
+
+    def value(p):
+        if p is None:
+            return "—"
+        text = _chance(p, 3)
+        if not english:
+            text = text.replace(".", ",")
+        return text
+
+    def change(p):
+        if p is None or base is None:
+            return value(p)
+        delta = f"{100 * (p - base):+.3f}"
+        return value(p) + " (" + (delta if english else delta.replace(".", ",")) + " pp)"
+
+    title = "Next roll" if english else "Następny rzut"
+    normal = "Standard" if english else "Zwykły"
+    return (f"{title} · {target} · {normal} {value(base)}\n"
+            f"Greater {change(greater)}\nPerfect {change(perfect)}")
+
+
 def guidance(report):
     plan = report.get("adaptive")
     if report["status"] == "complete":
@@ -23,6 +55,8 @@ def guidance(report):
     stats = f"Ruch  {price}     •     Szansa na cel  ≈ {_chance(plan['probability'], 3)}"
     if plan["removal_risk"]:
         stats += f"\nRyzyko utraty wymaganego moda  {_chance(plan['removal_risk'], 2)}"
+    if report.get("grade_comparison"):
+        stats += "\n" + grade_hint(report)
     return label(plan["first"]), stats
 
 

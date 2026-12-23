@@ -231,3 +231,6 @@ python -m poe2craft currencies --support manual --status pending
 ```
 
 Pending means there is no draft configuration in SQLite. Built-in planner support is independent of draft settings.
+
+### Orb grades in the overlay
+QuickBow compares Standard, Greater and Perfect automatically. In the session overlay select Advisor grade → compare and enable adaptive planning. For a graded Transmutation, Augmentation, Regal, Exalted or Chaos recommendation the three percentages estimate the next roll against any missing required goal, including its tier threshold. Changes in percentage points (pp) use Standard as the baseline. A dash means no usable estimate. Chaos can also remove an existing goal. The full plan probability is separate. A priced route may differ from the probability recommendation because the cost comparison uses only priced actions.
