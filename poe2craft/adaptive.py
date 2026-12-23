@@ -76,7 +76,7 @@ def _continuations(model):
 
 
 def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_limit,
-              *, omens=(), repairs=0, fresh=None, openings=None, alchemy_omens=()):
+              *, omens=(), repairs=0, fresh=None, openings=None, alchemy_omens=(), unpriced=()):
     """Maximize completion probability under a hard per-branch spending cap."""
     item = report["item"]
     goals = report["goals"]
@@ -99,7 +99,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if code in REPLACEMENTS or code.startswith("desecrated:"):
             key = int(row["affix"] == "suffix"), frozenset(row["families"]), flag(row)
             keys.setdefault(key, 1 << len(keys))
-            if code in costs:
+            if code in costs or (key[2] and any(k.startswith(code + "+") for k in unpriced)):
                 special[code] = key
     side_masks = [0, 0]
     conflicts = {}
@@ -159,7 +159,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if orb != "annul" and grade != "compare" and orb != ("chaos" if grade == "standard" else grade + "_chaos"):
             continue
         for (code,) in variants([orb], omens):
-            if code not in costs:
+            if code not in costs and code not in unpriced:
                 continue
             omen = code.partition("+")[2]
             side_mask = side_masks[int(OMENS[omen][1] == "suffix")] if omen else sum(side_masks)
@@ -170,7 +170,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if goal & required:
             targets.add((side, conflicts[bit], goal))
         for (code,) in variants([orb], omens):
-            if code in costs:
+            if code in costs or code in unpriced:
                 omen = code.partition("+")[2]
                 select = side_masks[int(OMENS[omen][1] == "suffix")] if omen else sum(side_masks)
                 removal[code] = select, orb
@@ -421,7 +421,7 @@ def recommend(report, pools, limits, rows, flag, grade, prices, remaining, omen_
         if mean is None:
             continue
         choice = mean._replace(action=code, rolls=mean.rolls + 1,
-                               spend=None if mean.spend is None else costs[code] / scale + mean.spend,
+                               spend=None if mean.spend is None or code not in costs else costs[code] / scale + mean.spend,
                                repair_probability=1 if repair else mean.repair_probability)
         options.append(choice)
         if choice.probability and (best is STOP or _rank(choice) > _rank(best)):

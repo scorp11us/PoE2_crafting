@@ -18,3 +18,13 @@ Kliknij Zapisz i porównaj. Cena bazy dotyczy wybranej ligi, typu łuku i iLvl.
 Po błędzie pobierania kursów aplikacja zachowuje ostatni zestaw i ponawia próbę po 30 minutach.
 Tryb Ręcznie korzysta z osobnych cen i wyłącza automatyczne pobieranie.
 Średni przyszły koszt uwzględnia kolejne próby od nowa po porażce. Naprawa obejmuje do dwóch ruchów na porównanie.
+
+Menu ☰
+Wybierz widok kompaktowy po ustawieniu celów. Okno można przesuwać za pasek tytułu.
+Krycie i rozmiar tekstu możesz zmienić podczas gry. Ustawienia widoku dotyczą bieżącej sesji.
+Wskaż jeden dostępny omen. Planer może go wykorzystać raz w obliczanej ścieżce.
+W tym trybie ocenia szanse bez porównania cen. Po zużyciu wybierz Brak.
+Po skopiowaniu wyniku wejdź w Zapisz zużycie / wyniki. Potwierdź wyłącznie faktycznie
+użyty zestaw i wynik jednego rzutu. Trafienie oznacza uzyskanie dowolnego brakującego celu.
+Potwierdzenie dodaje zużycie automatycznie. Nie wpisuj tych samych materiałów ponownie.
+Licznik oczekiwanych trafień sumuje szanse potwierdzonych prób od uruchomienia.

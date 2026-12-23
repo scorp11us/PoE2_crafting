@@ -71,6 +71,19 @@ class Economics(unittest.TestCase):
             route = next(r for r in report["strategies"] if r["plan"][0] == code)
             self.assertAlmostEqual(odds, route["next_goal_odds"][0])
 
+    def test_selected_omen_and_comparison(self):
+        from poe2craft.currency import preview
+        magic = Path("examples/bow-magic.txt").read_text()
+        goals = [dict(mod="IncreaseSocketedGemLevel", tier=1)]
+        report = advise(self.db, self.sid, magic, goals, adaptive=True, overlay_options=True,
+                        grade="compare", omens=["dextral_coronation"])
+        self.assertEqual(report["adaptive"]["first"], "perfect_regal+dextral_coronation")
+        for prefix, chance in zip(("", "greater_", "perfect_"), report["grade_comparison"]["odds"], strict=True):
+            view = preview(self.db, self.sid, magic, prefix + "regal+dextral_coronation")
+            expected = sum(r["probability"] for r in view["outcomes"]
+                           if r["mod_id"] in report["goals"][0]["ids"] and r["tier"] == 1)
+            self.assertAlmostEqual(chance, expected)
+
     def test_desecrated_overlay(self):
         from tests.test_desecration import REVEALED
         self.assertIn("best", self.evaluate(REVEALED))

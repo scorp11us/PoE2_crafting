@@ -34,3 +34,19 @@ class CraftLogTests(unittest.TestCase):
             self.log.copy(self.bow, "bow", [], None)
         self.assertEqual(self.log.count, 0)
         self.assertIsNone(self.log.current)
+
+    def test_explicit_confirmation(self):
+        before = dict(base="Heavy Bow", item_level=65, goals=[], decision=dict(
+            grade_comparison=dict(action="perfect_regal+dextral_coronation", odds=[0.1, 0.2, 0.3])))
+        self.log.copy(self.bow, "first", [], None)
+        self.log.copy(self.bow, "second", [], before)
+        self.assertFalse(self.log.spent)
+        self.log.confirm(True)
+        self.assertEqual(self.log.spent, {"Perfect Regal Orb": 1, "Omen of Dextral Coronation": 1})
+        self.assertEqual((self.log.hits, self.log.attempts, self.log.expected), (1, 1, 0.3))
+        with self.assertRaises(ValueError):
+            self.log.confirm(False)
+        self.log.expense("Divine Orb", 2)
+        self.assertEqual(self.log.spent["Divine Orb"], 2)
+        self.log.copy(dict(self.bow, item_level=66), "third", [], before)
+        self.assertIsNone(self.log.pending)

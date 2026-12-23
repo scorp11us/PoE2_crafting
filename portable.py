@@ -52,8 +52,19 @@ def check(root, db, catalog, settings, live=False):
     number += 1
     ui.poll()
     assert ui.history.count == 3
-    ui.job.result(timeout=30)
-    ui.poll()
+    if ui.job:
+        ui.job.result(timeout=30)
+        ui.poll()
+    assert ui.cached.cache_info().hits >= 2
+    ui.toggle_view()
+    root.update_idletasks()
+    assert not ui.details.winfo_manager() and ui.hint.winfo_manager()
+    ui.adjust("opacity", 80)
+    ui.adjust("scale", 115)
+    ui.toggle_view()
+    assert ui.details.winfo_manager()
+    ui.adjust("scale", 100)
+    ui.adjust("opacity", 100)
     root.clipboard_get = lambda: "private unrelated clipboard text"
     number += 1
     ui.poll()

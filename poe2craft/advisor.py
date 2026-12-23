@@ -265,7 +265,10 @@ def _draw_pools(db, snapshot, item, rows, flag, omens, essences, warnings):
 
 def grade_odds(db, report, action):
     """One draw hitting any missing required goal, independent of later plan steps."""
-    family = "chaos" if action in CHAOS else PARENT.get(action)
+    orb, _, omen = action.partition("+")
+    family = "chaos" if orb in CHAOS else PARENT.get(orb)
+    if omen == "greater_exaltation" and sum(not g["met"] for g in report["goals"]) > 1:
+        return None  # Marginal inclusions overlap for a two-mod draw.
     if not family:
         return None
     item = report["item"]
@@ -279,7 +282,7 @@ def grade_odds(db, report, action):
     odds = []
     for prefix in ("", "greater_", "perfect_"):
         try:
-            roll = preview_prepared(db, snapshot, item, pool, prefix + family)
+            roll = preview_prepared(db, snapshot, item, pool, prefix + family + ("+" + omen if omen else ""))
         except UnavailableRoll:
             odds.append(None)
             continue
@@ -315,15 +318,20 @@ def update_adaptive(db, report, config, prices, remaining):
     fresh = config.get("fresh_base_cost")
     if counts.get("restart"):
         fresh, repairs = None, 0
+    unpriced = set()
+    if config.get("overlay_options") and remaining is None:
+        unpriced = {code for code, (_, omen) in COMBINATIONS.items() if omen in enabled}
     openings = opening_actions(db, snapshot, item, rows, config.get("grade", "standard"),
-                               enabled, prices, remaining, left, repairs)
+                               enabled, prices, remaining, left, repairs, unpriced=unpriced)
     active = {e["matches"][0]["mod_id"] for e in item["explicit"]}
-    if REPLACEMENTS.keys() & (prices.keys() | active):
+    targets = {k for g in report["goals"] if not g["met"] for k in g["ids"] if k in REPLACEMENTS}
+    extra = {code.partition("+")[0] for code in unpriced} & targets
+    if REPLACEMENTS.keys() & (prices.keys() | active | extra):
         rows.extend(r for r in replacement_rows(db, snapshot, item["item_level"])
-                    if r["mod_id"] in prices or r["mod_id"] in active)
+                    if r["mod_id"] in prices or r["mod_id"] in active | extra)
     rows.extend(active_reveals(item))
     report["adaptive"] = recommend(report, pools, limits, rows, flag, config.get("grade", "standard"),
-                                   prices, remaining, left, omens=omens, repairs=repairs, openings=openings,
+                                   prices, remaining, left, omens=omens, repairs=repairs, openings=openings, unpriced=unpriced,
                                    fresh=None if fresh is None else _amount(fresh),
                                    alchemy_omens=tuple(o for o in enabled if OMENS[o][0] == "alchemy"))
     first = report["adaptive"].get("first")
@@ -428,7 +436,7 @@ def advise(db, snapshot, text, goals, *, rates=None, base_cost="0", budget=None,
     def finish(status):
         result["status"] = status
         if adaptive:
-            config = dict(adaptive=True, grade=grade, omens=enabled_omens, essences=essences,
+            config = dict(adaptive=True, overlay_options=overlay_options, grade=grade, omens=enabled_omens, essences=essences,
                           omen_limit=omen_limit, fresh_base_cost=fresh_base_cost, budget=budget)
             update_adaptive(db, result, config, prices, None if funds is None else funds - base)
         return result

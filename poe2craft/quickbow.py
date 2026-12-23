@@ -1,5 +1,7 @@
 """Single-window clipboard advisor. Only selected goals are persisted."""
 import json
+from functools import lru_cache
+from tkinter import font as tkfont
 from datetime import datetime
 import sqlite3
 import tkinter as tk
@@ -7,6 +9,7 @@ from tkinter import ttk
 from concurrent.futures import ThreadPoolExecutor
 
 from .advisor import advise
+from .currency import catalog as materials
 from .overlay import grade_hint
 from .economy import base_key, compare
 from .market import Market, MODES
@@ -17,7 +20,7 @@ from .catalog import normal_pool, snapshot_info
 from .database import open_catalog
 from .guaranteed import replacement_rows
 from .adaptive import _chance
-from .omens import label
+from .omens import label, ADVISOR_OMENS, OPENING_OMENS
 
 BG, CARD, GOLD, MINT, TEXT, MUTED = "#10161e", "#1c2835", "#f4ca83", "#70dfc2", "#edf3fb", "#a9bbce"
 
@@ -43,10 +46,11 @@ def describe(item, english=False):
     return "\n".join(lines) or ("No modifiers listed" if english else "Brak opisanych modyfikatorów")
 
 
-def calculate(path, snapshot, text, goals, prices=None, source=None):
+def calculate(path, snapshot, text, goals, prices=None, source=None, omen=None):
     with open_catalog(path) as db:
-        report = advise(db, snapshot, text, goals, adaptive=True, overlay_options=True, grade="compare")
-        if prices:
+        report = advise(db, snapshot, text, goals, adaptive=True, overlay_options=True, grade="compare",
+                        omens=[omen] if omen else [])
+        if prices and not omen:
             report["economy"] = compare(db, snapshot, text, goals, report, prices)
             if report["economy"]:
                 report["economy"]["source"] = source or {"mode": "manual"}
@@ -95,6 +99,8 @@ def recommendation(report, english=False):
         if report.get("grade_comparison"):
             lines.append(tr("Chance plan", "Plan szans") + " · " + label(report["grade_comparison"]["action"]))
             lines.append(grade_hint(report, english))
+        if best["kind"] == "repair" and best["risk"]:
+            title = tr("Risk of losing a goal", "Ryzyko utraty celu") + " · " + title
         return title, "\n".join(lines)
     plan = report.get("adaptive", {})
     missing = [i for i, g in enumerate(report["goals"]) if not g["met"] and g["priority"] == "required"]
@@ -102,7 +108,11 @@ def recommendation(report, english=False):
         item = report["item"]
         if item["rarity"] == "rare":
             lines = []
-            for option in report.get("recovery", []):
+            options = report.get("recovery", [])
+            useful = [o for o in options if o["complete"] or o["open"]]
+            safe = [o for o in useful if not o["risk"]]
+            for option in sorted(safe or useful or options,
+                                 key=lambda o: (o["risk"], -o["complete"], -o["open"])):
                 parts = []
                 for key, en, pl in (("complete", "goal", "cel"), ("open", "opens route", "otwiera drogę"),
                                     ("risk", "goal loss", "utrata celu")):
@@ -122,6 +132,10 @@ def recommendation(report, english=False):
                                          "Exalted Orb nie doda brakującego moda.")
                     break
             if lines:
+                if useful and not safe:
+                    title = tr("Goal at risk · consider a fresh bow", "Cel zagrożony · rozważ nową bazę")
+                elif not useful:
+                    title = tr("No one-step repair · consider a fresh bow", "Brak naprawy w 1 ruchu · rozważ nową bazę")
                 return title, "\n".join(lines)
         return tr("No available route", "Brak dostępnej ścieżki"), tr("Check occupied slots and selected goals.", "Sprawdź zajęte miejsca i wybrane cele.")
     hint = tr("Chance for full plan", "Szansa całego planu") + " ≈ " + _chance(plan["probability"], 3)
@@ -133,6 +147,9 @@ def recommendation(report, english=False):
                 chance = route["next_goal_odds"][missing[0]]
                 hint = tr("Next roll", "Następny rzut") + " ≈ " + _chance(chance, 3) + "   ·   " + hint
                 break
+    if plan.get("removal_risk"):
+        risk = _chance(plan["removal_risk"], 2)
+        hint = tr("Goal loss risk", "Ryzyko utraty celu") + f" {risk}\n" + hint
     return label(plan["first"]), hint
 
 
@@ -158,6 +175,14 @@ class QuickBow:
         self.log_error = False
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.job = None
+
+        @lru_cache(maxsize=8)
+        def cached(text, payload):
+            goals, prices, source, omen = json.loads(payload)
+            return calculate(catalog, self.snapshot, text, goals, prices, source, omen)
+
+        self.cached = cached
+        self.omen = tk.StringVar(root)
         self.text = self.seen = ""
         self.item = None
         self.options = {}
@@ -229,6 +254,7 @@ class QuickBow:
         self.language.bind("<<ComboboxSelected>>", self.change_language)
         self.toggle = button(bar, "●  Ctrl+C", self.pause)
         self.active = True
+        self.tools = button(bar, "☰", self.preferences)
         self.brand = line(bar, "", GOLD, 10, True)
         self.title = line(body, "", TEXT, 15, True)
         self.meta = line(body, "", MUTED)
@@ -267,10 +293,108 @@ class QuickBow:
         self.market_note = line(market_row, "", MUTED, 9)
         self.base_note = line(body, "", GOLD, 9)
         self.log_state = line(body, "", MINT, 9)
+        self.compact = False
+        self.scale = 100
+        self.opacity = 100
+        self.panel = body
+        self.keep = {self.brand.master, self.title, self.meta, card}
+        self.layout = [(w, w.pack_info()) for w in body.pack_slaves()]
         self.refresh_language()
         root.update_idletasks()
         root.geometry(f"+{max(0, root.winfo_screenwidth()-root.winfo_reqwidth()-40)}+60")
         self.poll()
+
+    def preferences(self):
+        if hasattr(self, "tool_menu"):
+            self.tool_menu.destroy()
+        menu = self.tool_menu = tk.Menu(self.root, tearoff=False)
+        menu.add_command(label=self.tr("Full view" if self.compact else "Compact view",
+                                       "Pełny widok" if self.compact else "Widok kompaktowy"),
+                         command=self.toggle_view)
+        menu.add_command(label=self.tr("Minimize", "Minimalizuj"), command=self.root.iconify)
+        for key, title, values in (("opacity", self.tr("Opacity", "Krycie"), (65, 80, 90, 100)),
+                                   ("scale", self.tr("Text size", "Rozmiar tekstu"), (85, 100, 115, 130))):
+            sub = tk.Menu(menu, tearoff=False)
+            menu.add_cascade(label=title, menu=sub)
+            for value in values:
+                sub.add_command(label=("✓ " if getattr(self, key) == value else "") + str(value) + "%",
+                                command=lambda k=key, v=value: self.adjust(k, v))
+        submenu = tk.Menu(menu, tearoff=False)
+        menu.add_cascade(label=self.tr("Available omen", "Dostępny omen"), menu=submenu)
+        for code in [""] + sorted(ADVISOR_OMENS | OPENING_OMENS):
+            name = code.replace("_", " ").title() if code else self.tr("None", "Brak")
+            submenu.add_radiobutton(label=name, variable=self.omen, value=code, command=self.recalculate)
+        menu.add_command(label=self.tr("Record expense / results", "Zapisz zużycie / wyniki"), command=self.expenses)
+        menu.tk_popup(self.tools.winfo_rootx(), self.tools.winfo_rooty() + self.tools.winfo_height())
+
+    def toggle_view(self):
+        self.compact = not self.compact
+        for widget, options in self.layout:
+            widget.pack_forget()
+            if not self.compact or widget in self.keep:
+                widget.pack(**options)
+        self.root.geometry("")
+
+    def adjust(self, key, value):
+        if key == "opacity":
+            self.root.attributes("-alpha", value / 100)
+            self.opacity = value
+            return
+        def resize(parent):
+            for widget in parent.winfo_children():
+                if isinstance(widget, (tk.Label, tk.Button, tk.Listbox, tk.Text)):
+                    if not hasattr(widget, "original_font"):
+                        widget.original_font = tkfont.Font(font=widget["font"]).actual()
+                    f = widget.original_font
+                    widget.configure(font=(f["family"], round(f["size"] * value / 100), f["weight"]))
+                resize(widget)
+        resize(self.panel)
+        self.scale = value
+        self.root.geometry("")
+
+    def expenses(self):
+        window = tk.Toplevel(self.root)
+        window.transient(self.root)
+        window.title(self.tr("This run", "Bieżąca sesja"))
+        current = self.history.current
+        selection = ttk.Combobox(window, width=46, state="readonly",
+                                 values=[m["name"] for m in materials(self.db)])
+        selection.pack(pady=5, padx=8)
+        quantity = ttk.Spinbox(window, from_=1, to=9999, width=8)
+        quantity.set(1)
+        quantity.pack()
+        info = ttk.Label(window, justify="left")
+        info.pack(padx=10, pady=6)
+        def refresh():
+            totals = [f"{n} × {name}" for name, n in sorted(self.history.spent.items())]
+            totals.append(self.tr("Confirmed hits / attempts", "Potwierdzone trafienia / próby")
+                          + f"  {self.history.hits} / {self.history.attempts}")
+            totals.append(self.tr("Expected hits", "Oczekiwane trafienia") + f"  {self.history.expected:.3f}")
+            info.config(text="\n".join(totals))
+        def record(outcome=None):
+            if current != self.history.current or not current or not self.active:
+                info.config(text=self.tr("Copy a bow and reopen", "Skopiuj łuk i otwórz ponownie"))
+                return
+            try:
+                if outcome is None:
+                    self.history.expense(selection.get(), int(quantity.get()))
+                else:
+                    self.history.confirm(outcome)
+            except (OSError, ValueError) as exc:
+                info.config(text=str(exc))
+                return
+            window.destroy()
+        refresh()
+        ttk.Button(window, text=self.tr("Record expense", "Zapisz wydatek"), command=record).pack(pady=5)
+        if self.history.pending:
+            action, chance = self.history.pending
+            ttk.Label(window, text=self.tr("Confirm previous roll", "Potwierdź poprzedni rzut") +
+                      f" · {label(action)} ({chance:.3%})").pack(padx=10)
+            ttk.Label(window, text=self.tr("Includes expense. Did a missing goal roll?",
+                                            "Wlicza koszt. Czy wypadł brakujący cel?")).pack()
+            for hit in (True, False):
+                ttk.Button(window, text=self.tr("Hit" if hit else "Miss", "Trafienie" if hit else "Pudło"),
+                           command=lambda h=hit: record(h)).pack(pady=3)
 
     def tr(self, en, pl):
         return en if self.english else pl
@@ -423,7 +547,8 @@ class QuickBow:
         counts = item["matched_counts"]
         prefix, suffix = self.tr(("Prefixes", "Suffixes"), ("Prefiksy", "Sufiksy"))
         self.meta.config(text=f"{item['rarity'].title()}    /    iLvl {item['item_level']}    /    "
-                         f"{prefix} {counts['prefix']}   ·   {suffix} {counts['suffix']}")
+                         f"{prefix} {counts['prefix']}/{counts['prefix'] + item['open_slots']['prefix']}   ·   "
+                         f"{suffix} {counts['suffix']}/{counts['suffix'] + item['open_slots']['suffix']}")
         self.details.configure(state="normal")
         self.details.insert("end", describe(item, self.english))
         if item["weapon"].get("physical_dps") is not None:
@@ -514,6 +639,9 @@ class QuickBow:
             hint += self.tr("\nNo comparable priced routes.", "\nBrak wycenionych tras do porównania.")
         self.next.config(text=title)
         self.hint.config(text=hint)
+        if self.omen.get():
+            self.step.config(text=self.tr("Omen available", "Dostępny omen") + " · " +
+                             self.omen.get().replace("_", " ").title())
         self.displayed = dict(title=title, hint=hint, goals=list(self.goals),
                               base=self.item["base"] if self.item else None,
                               item_level=self.item["item_level"] if self.item else None,
@@ -552,7 +680,9 @@ class QuickBow:
             self.result(self.tr("Choose a goal", "Wybierz cel"), self.tr("Select a modifier and tier, then click Add.", "Wskaż mod i tier poniżej, następnie kliknij Dodaj."))
         else:
             self.result(self.tr("Calculating…", "Obliczam…"), self.tr("Estimate based on the local catalog", "Szacunek na podstawie lokalnego katalogu"))
-            self.job = self.worker.submit(calculate, self.catalog, self.snapshot, self.text, list(self.goals), price_set(self.book, self.item), source)
+            prices = price_set(self.book, self.item) if not self.omen.get() else None
+            payload = json.dumps([self.goals, prices, source if prices else None, self.omen.get()], sort_keys=True)
+            self.job = self.worker.submit(self.cached, self.text, payload)
 
     def close(self):
         self.worker.shutdown(wait=False, cancel_futures=True)

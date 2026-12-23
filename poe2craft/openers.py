@@ -6,7 +6,7 @@ from .currency import CHAOS, PARENT, UnavailableRoll, preview_prepared
 from .omens import COMBINATIONS, OPENING_OMENS, OMENS
 
 
-def opening_actions(db, snapshot, item, rows, grade, enabled, prices, remaining, left, repairs):
+def opening_actions(db, snapshot, item, rows, grade, enabled, prices, remaining, left, repairs, *, unpriced=()):
     """Use actual tiers and tags for this bow, before solver states are merged."""
     actions = {}
     codes = ["alchemy"]
@@ -14,7 +14,7 @@ def opening_actions(db, snapshot, item, rows, grade, enabled, prices, remaining,
         codes.extend(code for code, (_, omen) in COMBINATIONS.items()
                      if omen in OPENING_OMENS and omen in enabled)
     for code in codes:
-        if code not in prices or (remaining is not None and prices[code] > remaining):
+        if code not in unpriced and (code not in prices or (remaining is not None and prices[code] > remaining)):
             continue
         orb, omen = COMBINATIONS.get(code, (code, None))
         family = PARENT.get(orb, "chaos" if orb in CHAOS else orb)

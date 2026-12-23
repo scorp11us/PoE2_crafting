@@ -319,3 +319,8 @@ PoE-Craft przypisuje Horror i Abyss do łuków. PoB wskazuje dla Horror tylko r�
 a dla Abyss nie podaje klasy. Horror pozostaje ręczne, Abyss ma ostrzeżenie w podglądzie.
 Brakuje rozkładu atrybutów Infinite, wyników Putrefaction i reguł Omen of Recombination.
 180 nazw w rejestrze ręcznym obejmuje też inne klasy, handel, mapy i przedmioty spoza zakresu.
+
+QuickBow | Test portable po wdrożeniu pamięci podręcznej
+Gotowe obliczenie mogło zostać odebrane w tym samym cyklu odczytu. Test próbował
+drugi raz odebrać zakończone zadanie. Poprawiono test i sprawdzono działanie na czystej bazie.
+Kopia przedmiotu nie identyfikuje stopnia orba ani zużycia omenu. Historia wymaga potwierdzenia.
