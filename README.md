@@ -1,5 +1,9 @@
 # PoE2 Crafting Analyzer
 
+© 2026 scorp11us, twórca programu PoE2 Crafting Analyzer. Wszelkie prawa zastrzeżone.
+
+Prawa do materiałów i komponentów osób trzecich pozostają przy ich właścicielach.
+
 The Python analyzer reads copied equipment text, matches ordinary affixes against a local SQLite catalog and models ordinary crafting plus graded bow currencies. It calculates single-roll estimates, simulates repeated plans and estimates costs. The CLI runs offline except for requested price downloads. The Windows overlay fetches Scout prices automatically unless set to Manual. A first desktop workbench is available for non-unique bows.
 
 ## Run locally

@@ -1,4 +1,9 @@
 ﻿PoE2-Bow.exe | Windows x64
+
+© 2026 scorp11us, twórca programu PoE2 Crafting Analyzer. Wszelkie prawa zastrzeżone.
+
+Prawa do materiałów i komponentów osób trzecich pozostają przy ich właścicielach.
+
 Uruchom sam plik EXE. Skopiuj angielski opis łuku w grze przez Ctrl+C.
 Wybierz mod i tier. Dodaj / zmień zapisuje cel, Usuń kasuje zaznaczony cel.
 Nowy łuk automatycznie odświeża podgląd. Przycisk Ctrl+C wstrzymuje odczyt.
